@@ -1,0 +1,406 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/providers/app_providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/accessibility_app_bar.dart';
+import '../../../core/widgets/accessible_drug_card.dart';
+import '../../profile_accessibility/domain/accessibility_settings.dart';
+import 'three_buttons_home_screen.dart';
+import 'voice_and_ocr_sheets.dart';
+
+/// Главный экран поиска и выбора лекарств:
+/// * Без технического шума: понятный поиск по названию или симптому («от давления», «от боли»).
+/// * Наглядные кнопки категорий с иконками («Сердце и давление», «От боли и жара», «Для желудка»).
+/// * Крупные кнопки «Голосовой поиск» и «Сканер рецепта».
+/// * Быстрый переход в «Простой режим (3 большие кнопки)» для пожилых людей.
+class SearchScreen extends ConsumerStatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  ConsumerState<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends ConsumerState<SearchScreen> {
+  late final TextEditingController _queryController;
+  bool _showCatalogInThreeButtonsMode = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _queryController = TextEditingController(
+      text: ref.read(searchFilterProvider).query,
+    );
+  }
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openVoiceSearch() async {
+    final recognized = await showVoiceSearchSheet(context);
+    if (recognized != null && mounted) {
+      _queryController.text = recognized;
+      ref.read(searchFilterProvider.notifier).setQuery(recognized);
+    }
+  }
+
+  Future<void> _openOcrScanner() async {
+    await showOcrScannerSheet(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(accessibilityProvider);
+
+    // Если включён режим «3 Кнопки» и пользователь не открыл каталог,
+    // отображаем полноэкранный интерфейс из 3 гигантских карточек.
+    if (settings.isThreeButtons && !_showCatalogInThreeButtonsMode) {
+      return ThreeButtonsHomeScreen(
+        onOpenSearchWithMode: ({bool openVoice = false, bool openOcr = false}) {
+          setState(() => _showCatalogInThreeButtonsMode = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            if (openVoice) {
+              _openVoiceSearch();
+            } else if (openOcr) {
+              _openOcrScanner();
+            }
+          });
+        },
+      );
+    }
+
+    final filter = ref.watch(searchFilterProvider);
+    final categories = ref.watch(drugCategoriesProvider);
+    final results = ref.watch(searchResultsProvider);
+    final cart = ref.watch(cartProvider);
+    final pricing = ref.watch(activeOrderPricingProvider);
+    final isHc = settings.isHighContrast;
+    final minTarget = settings.minTouchTargetSize;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AccessibilityAppBar(
+        title: 'Pharmall · Аптеки',
+        extraActions: [
+          if (settings.isThreeButtons && _showCatalogInThreeButtonsMode)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: FilledButton.tonalIcon(
+                onPressed: () => setState(() => _showCatalogInThreeButtonsMode = false),
+                icon: const Icon(Icons.view_agenda_rounded),
+                label: const Text('3 Кнопки'),
+              ),
+            ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Верхняя панель поиска (Текст + Голос + Сканер рецепта)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              border: Border(
+                bottom: BorderSide(
+                  color: Theme.of(context).dividerColor,
+                  width: isHc ? 3 : 1,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  textField: true,
+                  label: 'Поле поиска лекарств по названию или симптому (например: от давления, от головы, Конкор).',
+                  child: TextField(
+                    controller: _queryController,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    textInputAction: TextInputAction.search,
+                    onChanged: (v) =>
+                        ref.read(searchFilterProvider.notifier).setQuery(v),
+                    decoration: InputDecoration(
+                      hintText: 'Название или от чего (давление, боль, Конкор...)',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 28),
+                      suffixIcon: filter.query.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Очистить поиск',
+                              onPressed: () {
+                                _queryController.clear();
+                                ref.read(searchFilterProvider.notifier).setQuery('');
+                              },
+                              icon: const Icon(Icons.clear_rounded),
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Крупные кнопки: Голосовой поиск + Сканер рецепта
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        label: 'Голосовой поиск лекарств. Произнесите название препарата или симптом вслух.',
+                        excludeSemantics: true,
+                        child: FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: Size.fromHeight(minTarget),
+                          ),
+                          onPressed: _openVoiceSearch,
+                          icon: const Icon(Icons.mic_rounded, size: 24),
+                          label: const Text('Голосовой поиск'),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: settings.tremorFilterEnabled ? 14 : 10),
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        label: 'Сканер бумажного рецепта врача или упаковки таблеток по фото',
+                        excludeSemantics: true,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: Size.fromHeight(minTarget),
+                          ),
+                          onPressed: _openOcrScanner,
+                          icon: const Icon(Icons.document_scanner_rounded, size: 24),
+                          label: const Text('Сканер рецепта'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Дружелюбная подсказка для переключения в максимально простой режим «3 Кнопки»
+                if (!settings.isThreeButtons) ...[
+                  const SizedBox(height: 10),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => ref
+                        .read(accessibilityProvider.notifier)
+                        .setMode(InterfaceMode.threeButtons),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isHc ? scheme.surface : AppTheme.brandPrimarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isHc
+                              ? scheme.onSurface
+                              : AppTheme.brandPrimary.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.touch_app_rounded,
+                            size: 20,
+                            color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Сложно искать? Включите «Простой экран из 3 больших кнопок»',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // Наглядные кнопки категорий с иконками («Что вас беспокоит?»)
+          SizedBox(
+            height: 60,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: [
+                FilterChip(
+                  avatar: const Icon(Icons.apps_rounded, size: 18),
+                  label: const Text('Все лекарства'),
+                  selected: filter.category == null && !filter.onlyOtc,
+                  onSelected: (_) => ref.read(searchFilterProvider.notifier).reset(),
+                ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  avatar: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                  label: const Text('Без рецепта'),
+                  selected: filter.onlyOtc,
+                  onSelected: (v) =>
+                      ref.read(searchFilterProvider.notifier).toggleOnlyOtc(v),
+                ),
+                const SizedBox(width: 8),
+                for (final cat in categories) ...[
+                  FilterChip(
+                    avatar: Icon(
+                      AppTheme.categoryIcon(cat),
+                      size: 18,
+                      color: filter.category == cat
+                          ? Colors.white
+                          : (isHc ? scheme.onSurface : AppTheme.categoryColor(cat)),
+                    ),
+                    label: Text(AppTheme.shortCategoryLabel(cat)),
+                    selected: filter.category == cat,
+                    onSelected: (selected) => ref
+                        .read(searchFilterProvider.notifier)
+                        .setCategory(selected ? cat : null),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+
+          // Подсказка, если сработала защита от опечаток
+          if (filter.query.isNotEmpty &&
+              results.isNotEmpty &&
+              results.first.matchedByTypoCorrection)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: isHc ? null : AppTheme.warningAmberSoft,
+              child: Text(
+                'Показаны подходящие лекарства: «${results.first.drug.tradeName} (${results.first.drug.inn})»',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+            ),
+
+          // Список понятных карточек лекарств
+          Expanded(
+            child: results.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.medication_liquid_rounded, size: 56),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Лекарство не найдено',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Попробуйте сказать название голосом, сфотографировать рецепт или сбросить фильтр.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: () {
+                              _queryController.clear();
+                              ref.read(searchFilterProvider.notifier).reset();
+                            },
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Показать все лекарства'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: results.length,
+                    separatorBuilder: (_, _) =>
+                        SizedBox(height: settings.tremorFilterEnabled ? 18 : 14),
+                    itemBuilder: (context, index) {
+                      final hit = results[index];
+                      return AccessibleDrugCard(
+                        drug: hit.drug,
+                        matchedByInn: hit.matchedByInn,
+                        matchedByTypo: hit.matchedByTypoCorrection,
+                        onTapDetails: () => context.go('/drug/${hit.drug.id}'),
+                      );
+                    },
+                  ),
+          ),
+
+          // Наглядная нижняя плашка корзины, если в корзине уже есть лекарства
+          if (cart.totalPacks > 0)
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              decoration: BoxDecoration(
+                color: isHc ? scheme.surface : AppTheme.brandPrimary,
+                border: isHc
+                    ? Border(top: BorderSide(color: scheme.onSurface, width: 3))
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.shopping_bag_rounded,
+                    color: isHc ? scheme.onSurface : Colors.white,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'В корзине: ${packsLabel(cart.totalPacks)}',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: isHc ? scheme.onSurface : Colors.white,
+                          ),
+                        ),
+                        Text(
+                          'Итого с доставкой: ${formatTenge(pricing.total)}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isHc
+                                ? scheme.onSurface
+                                : Colors.white.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: isHc ? scheme.onSurface : Colors.white,
+                      foregroundColor: isHc ? scheme.surface : AppTheme.brandPrimary,
+                      minimumSize: const Size(120, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    ),
+                    onPressed: () => context.go('/cart'),
+                    child: const Text(
+                      'В корзину →',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
