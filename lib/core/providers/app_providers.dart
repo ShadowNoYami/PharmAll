@@ -196,7 +196,98 @@ final marketProvider = NotifierProvider<MarketNotifier, MarketSnapshot>(
   MarketNotifier.new,
 );
 
-final userProfileProvider = Provider<UserProfile>((ref) => MarketRepository.parseProfile());
+class UserProfileNotifier extends Notifier<UserProfile> {
+  @override
+  UserProfile build() => MarketRepository.parseProfile();
+
+  /// Вход через Damumed ID (полная медицинская карта пациента + поликлиника + ОСМС).
+  void loginWithDamumed({
+    required String name,
+    required String iin,
+    required String phone,
+    required String address,
+    required String clinicName,
+    required String doctorName,
+    required String osmsStatus,
+    required String damumedId,
+  }) {
+    state = state.copyWith(
+      isAuthenticated: true,
+      authMethod: AuthMethodType.damumed,
+      patient: state.patient.copyWith(
+        name: name,
+        iin: iin,
+        phone: phone,
+        address: address,
+        clinicName: clinicName,
+        doctorName: doctorName,
+        osmsStatus: osmsStatus,
+        damumedId: damumedId,
+      ),
+    );
+    announceForAccessibility(
+      'Выполнен вход через Damumed. Пациент: $name',
+      enabled: ref.read(accessibilityProvider).voiceAnnouncementsEnabled,
+    );
+  }
+
+  /// Вход по 12-значному ИИН Республики Казахстан (eGov / Damumed).
+  void loginWithIin({
+    required String iin,
+    String? customName,
+    String? customPhone,
+    String? customAddress,
+    String? clinicName,
+  }) {
+    final baseProfile = MarketRepository.parseProfile();
+    final isDefaultPatient = iin == baseProfile.patient.iin;
+
+    final resolvedName = (customName != null && customName.trim().isNotEmpty)
+        ? customName.trim()
+        : (isDefaultPatient
+            ? baseProfile.patient.name
+            : 'Пациент (ИИН ${iin.substring(0, 6)}...)');
+
+    state = state.copyWith(
+      isAuthenticated: true,
+      authMethod: AuthMethodType.iinEgov,
+      patient: state.patient.copyWith(
+        name: resolvedName,
+        iin: iin,
+        phone: (customPhone != null && customPhone.trim().isNotEmpty)
+            ? customPhone.trim()
+            : baseProfile.patient.phone,
+        address: (customAddress != null && customAddress.trim().isNotEmpty)
+            ? customAddress.trim()
+            : baseProfile.patient.address,
+        clinicName: clinicName ?? 'Городская поликлиника №5, г. Алматы',
+        doctorName: 'Ахметова Г. С., участковый терапевт',
+        osmsStatus: 'Застрахован в системе ОСМС · Статус активен',
+        damumedId: 'DM-KZ-${iin.substring(0, 6)}',
+      ),
+    );
+    announceForAccessibility(
+      'Выполнен вход по ИИН. Пациент: $resolvedName',
+      enabled: ref.read(accessibilityProvider).voiceAnnouncementsEnabled,
+    );
+  }
+
+  /// Выход в гостевой режим (для демонстрации повторного входа на презентации).
+  void logoutToGuest() {
+    state = state.copyWith(
+      isAuthenticated: false,
+      authMethod: AuthMethodType.guest,
+    );
+    announceForAccessibility(
+      'Вы вышли из аккаунта Damumed',
+      enabled: ref.read(accessibilityProvider).voiceAnnouncementsEnabled,
+    );
+  }
+}
+
+final userProfileProvider = NotifierProvider<UserProfileNotifier, UserProfile>(
+  UserProfileNotifier.new,
+);
 
 final orderHistoryProvider = FutureProvider<List<PastOrder>>(
   (ref) => ref.watch(marketRepositoryProvider).fetchOrderHistory(),
@@ -434,6 +525,48 @@ class CartNotifier extends Notifier<CartState> {
     }).toList();
 
     state = state.copyWith(items: updated, verifiedIin: result.iin);
+  }
+
+  /// Загрузить все препараты по активным электронным рецептам Damumed в корзину
+  /// с автоматическим подтверждением рецепта (`RxStatus.verified`).
+  int importFromDamumedPrescriptions({
+    required String iin,
+    required List<EPrescription> prescriptions,
+    bool preferGenerics = false,
+  }) {
+    final market = ref.read(marketProvider);
+    final updated = [...state.items];
+    var affectedCount = 0;
+
+    for (final rx in prescriptions) {
+      final matchingDrugs = market.drugs.where((d) => rx.matchesDrug(d)).toList();
+      if (matchingDrugs.isEmpty) continue;
+
+      final Drug chosen = preferGenerics
+          ? (matchingDrugs.where((d) => !d.isOriginal).firstOrNull ?? matchingDrugs.first)
+          : (matchingDrugs.where((d) => d.isOriginal).firstOrNull ?? matchingDrugs.first);
+
+      final existingIdx = updated.indexWhere((i) => i.drug.id == chosen.id);
+      if (existingIdx >= 0) {
+        updated[existingIdx] = updated[existingIdx].copyWith(
+          rxStatus: RxStatus.verified,
+          ePrescriptionNumber: rx.number,
+        );
+      } else {
+        updated.add(
+          CartItem(
+            drug: chosen,
+            quantity: 1,
+            rxStatus: RxStatus.verified,
+            ePrescriptionNumber: rx.number,
+          ),
+        );
+      }
+      affectedCount++;
+    }
+
+    state = state.copyWith(items: updated, verifiedIin: iin);
+    return affectedCount;
   }
 
   /// Перевести рецептурную позицию в статус «Бронирование по фиксированной цене с выкупом в аптеке».

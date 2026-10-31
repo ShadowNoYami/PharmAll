@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/accessibility_app_bar.dart';
 import '../../../core/widgets/accessible_drug_card.dart';
+import '../../auth/presentation/damumed_auth_sheet.dart';
 import '../../profile_accessibility/domain/accessibility_settings.dart';
 import 'three_buttons_home_screen.dart';
 import 'voice_and_ocr_sheets.dart';
@@ -88,6 +89,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       appBar: AccessibilityAppBar(
         title: 'Pharmall · Аптеки',
         extraActions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Semantics(
+              button: true,
+              label: 'Вход в аккаунт через Damumed или по ИИН',
+              excludeSemantics: true,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(44, 46),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                ),
+                onPressed: () => showDamumedAuthSheet(context),
+                icon: const Icon(Icons.badge_rounded, size: 18),
+                label: const Text(
+                  'ИИН / Damumed',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+                ),
+              ),
+            ),
+          ),
           if (settings.isThreeButtons && _showCatalogInThreeButtonsMode)
             Padding(
               padding: const EdgeInsets.only(right: 6),
@@ -333,11 +354,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    itemCount: results.length,
+                    itemCount: results.length + 1,
                     separatorBuilder: (_, _) =>
                         SizedBox(height: settings.tremorFilterEnabled ? 18 : 14),
                     itemBuilder: (context, index) {
-                      final hit = results[index];
+                      if (index == 0) {
+                        return const DamumedAccountBanner(compact: true);
+                      }
+                      final hit = results[index - 1];
                       return AccessibleDrugCard(
                         drug: hit.drug,
                         matchedByInn: hit.matchedByInn,

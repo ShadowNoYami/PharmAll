@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/iin_validator.dart';
 import '../../../core/widgets/accessibility_app_bar.dart';
+import '../../auth/presentation/damumed_auth_sheet.dart';
 import '../../profile_accessibility/domain/accessibility_settings.dart';
 import '../domain/cart_item.dart';
 import '../domain/generic_matcher.dart';
@@ -803,6 +804,12 @@ class _RxResolutionSection extends StatelessWidget {
                     )
                   : const Icon(Icons.verified_user_rounded),
               label: const Text('Проверить электронный рецепт по ИИН'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: () => showDamumedAuthSheet(context),
+              icon: const Icon(Icons.local_hospital_rounded),
+              label: const Text('Войти через Damumed / ИИН (мед. карта РК)'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(

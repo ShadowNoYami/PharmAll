@@ -7,6 +7,7 @@ import '../../../core/domain/models/user_profile.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/accessibility_app_bar.dart';
+import '../../auth/presentation/damumed_auth_sheet.dart';
 import '../../profile_accessibility/domain/accessibility_settings.dart';
 
 /// Упрощённый режим «3 Кнопки» (для пожилых людей и людей с тремором рук):
@@ -93,14 +94,34 @@ class ThreeButtonsHomeScreen extends ConsumerWidget {
                     const Icon(Icons.waving_hand_rounded, size: 28),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        'Здравствуйте, ${profile.patient.name}!\nНажмите на одну из 3 крупных кнопок:',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => showDamumedAuthSheet(context),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Здравствуйте, ${profile.patient.name}!',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              profile.isAuthenticated
+                                  ? '✓ Damumed / ИИН подключён (${profile.patient.clinicName})'
+                                  : 'Нажмите, чтобы войти через Damumed или ИИН →',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
+                    const SizedBox(width: 6),
                     if (cart.items.isNotEmpty)
                       FilledButton.icon(
                         onPressed: () => context.go('/cart'),

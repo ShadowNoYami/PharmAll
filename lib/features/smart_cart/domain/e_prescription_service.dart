@@ -80,9 +80,16 @@ class EPrescriptionService {
     };
   }
 
+  /// Возвращает список активных электронных рецептов Damumed для указанного ИИН.
+  static List<EPrescription> prescriptionsForIin(String iin) {
+    final normalized = IinValidator.normalize(iin);
+    final db = _parseAll();
+    return db[normalized] ?? db.values.first;
+  }
+
   /// Проверяет рецепты по ИИН для списка рецептурных препаратов.
   /// Если введён валидный ИИН, не совпадающий с демо-базой, возвращает демо-рецепты
-  /// по основным хроническим МНН (Бисопролол, Лозартан, Аторвастатин), чтобы проверяющий
+  /// по основным хроническим МНН (Бисопролол, Лозартан, Аторвастатин, Метформин), чтобы проверяющий
   /// мог протестировать любой валидный ИИН.
   Future<RxVerificationResult> verifyByIin({
     required String iin,
@@ -91,8 +98,7 @@ class EPrescriptionService {
     final normalized = IinValidator.normalize(iin);
     return _api.call(
       () {
-        final db = _parseAll();
-        final list = db[normalized] ?? db.values.first;
+        final list = prescriptionsForIin(normalized);
         final matched = <String, EPrescription>{};
         final unmatched = <Drug>[];
 
@@ -118,8 +124,8 @@ class EPrescriptionService {
           unmatchedDrugs: unmatched,
         );
       },
-      minMs: 500,
-      maxMs: 950,
+      minMs: 350,
+      maxMs: 650,
     );
   }
 }

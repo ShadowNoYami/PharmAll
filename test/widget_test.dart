@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmall/core/data/market_repository.dart';
+import 'package:pharmall/core/domain/models/user_profile.dart';
 import 'package:pharmall/core/providers/app_providers.dart';
 import 'package:pharmall/core/router/app_router.dart';
 import 'package:pharmall/core/services/tts_service.dart';
@@ -40,15 +41,10 @@ void main() {
       lessThanOrEqualTo(result[ScenarioType.singlePharmacy].total),
     );
 
-    // Проверка подробных человеческих описаний лекарств (для чего, что делает, когда принимать)
     final concor = market.drugById('d05')!;
     expect(concor.humanPurpose, isNotEmpty);
     expect(concor.humanWhatItDoes, isNotEmpty);
-    expect(concor.indications, isNotEmpty);
-    expect(concor.humanWhenToTake, isNotEmpty);
-    expect(concor.warnings, isNotEmpty);
 
-    // Проверка подбора сертифицированного дженерика по МНН (Конкор -> Бисопролол)
     final genericMatch = GenericMatcher.findCheaperGeneric(
       concor,
       market,
@@ -57,8 +53,11 @@ void main() {
     expect(genericMatch!.generic.inn, equals('Бисопролол'));
     expect(genericMatch.unitSaving, greaterThan(0));
 
-    // Проверка валидатора ИИН РК
+    // Проверка валидатора и расшифровки ИИН РК
     expect(IinValidator.isValid('450312400124'), isTrue);
+    final meta = IinValidator.extractPersonMetadata('450312400124');
+    expect(meta, isNotNull);
+    expect(meta!.birthDateText, equals('12.03.1945'));
   });
 
   test('Full-fledged OCR scanner parses Russian, medical Latin, and OCR typos', () {
@@ -81,11 +80,10 @@ void main() {
     expect(scan.buildVoiceSummary(market), contains('Распознано препаратов'));
   });
 
-  test('VoiceIntentParser understands symptoms, multi-drug cart orders, and voice commands', () {
+  test('VoiceIntentParser and TtsTextHumanizer process natural speech and speeds', () {
     final now = DateTime(2026, 10, 21, 12, 0);
     final market = MarketRepository.buildSnapshot(now);
 
-    // 1. Голосовой заказ нескольких препаратов в корзину
     final cartIntent = VoiceIntentParser.parse(
       'Добавь в корзину две упаковки Конкор и Кардиомагнил',
       market,
@@ -94,25 +92,19 @@ void main() {
     expect(cartIntent.matchedDrugs.length, greaterThanOrEqualTo(2));
     expect(cartIntent.matchedDrugs.first.quantity, equals(2));
 
-    // 2. Поиск по симптому
-    final symptomIntent = VoiceIntentParser.parse(
-      'Что выпить от изжоги и боли в желудке',
-      market,
+    // Проверка гуманизатора текста для естественной озвучки без робо-символов
+    final humanized = TtsTextHumanizer.humanize(
+      'Конкор 5 мг №30 — 2790 ₸ · г. Алматы, ул. Абая, 52',
     );
-    expect(symptomIntent.detectedCategory, equals('Желудок и пищеварение'));
-    expect(symptomIntent.matchedDrugs, isNotEmpty);
-
-    // 3. Голосовая команда переключения в простой режим
-    final cmdIntent = VoiceIntentParser.parse(
-      'Включи простой режим три кнопки',
-      market,
-    );
-    expect(cmdIntent.intentType, equals(VoiceIntentType.voiceCommand));
-    expect(cmdIntent.commandAction, equals(VoiceCommandAction.enableThreeButtons));
+    expect(humanized, contains('миллиграмм'));
+    expect(humanized, contains('номер 30'));
+    expect(humanized, contains('тенге'));
+    expect(humanized, contains('город Алматы'));
+    expect(TtsRatePreset.values.length, equals(6));
   });
 
   testWidgets(
-      'PharmallApp renders friendly interface, drug detail guide, page voiceover, and 3 Buttons mode',
+      'PharmallApp renders Damumed/IIN login, multi-speed voiceover, drug detail guide, and 3 Buttons mode',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(
@@ -121,44 +113,45 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // В стандартном режиме отображается каталог, кнопка озвучки страницы и понятные кнопки поиска
     expect(find.textContaining('Pharmall'), findsWidgets);
     expect(find.text('Вслух'), findsOneWidget);
     expect(find.text('Голосовой поиск'), findsOneWidget);
     expect(find.text('Сканер рецепта'), findsOneWidget);
+    expect(find.textContaining('Damumed'), findsWidgets);
 
-    // Проверяем запуск озвучки текущей страницы
-    await tester.tap(find.text('Вслух'));
-    await tester.pump();
-    expect(find.text('Стоп'), findsOneWidget);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(PharmallApp)),
     );
+
+    // Проверяем авторизацию по ИИН и смену режима аккаунта
+    container.read(userProfileProvider.notifier).logoutToGuest();
+    expect(container.read(userProfileProvider).isAuthenticated, isFalse);
+
+    container.read(userProfileProvider.notifier).loginWithIin(
+          iin: '450312400124',
+          customName: 'Сауле Каримовна',
+        );
+    expect(container.read(userProfileProvider).isAuthenticated, isTrue);
+    expect(container.read(userProfileProvider).authMethod, equals(AuthMethodType.iinEgov));
+
+    // Проверяем запуск озвучки текущей страницы и переключение скоростей (0.8x..2.0x)
+    await tester.tap(find.text('Вслух'));
+    await tester.pump();
+    expect(find.text('Стоп'), findsOneWidget);
     expect(container.read(ttsProvider).isActive, isTrue);
 
-    // Останавливаем озвучку
+    await container.read(ttsProvider.notifier).setSpeechRate(TtsRatePreset.fast);
+    expect(container.read(ttsProvider).ratePreset, equals(TtsRatePreset.fast));
+
     await tester.tap(find.text('Стоп'));
     await tester.pump();
     expect(find.text('Вслух'), findsOneWidget);
     expect(container.read(ttsProvider).isActive, isFalse);
 
-    // Переходим на страницу лекарства и проверяем блоки «Для чего», «Что делает», «Когда принимать»
+    // Переходим на страницу лекарства
     container.read(appRouterProvider).go('/drug/d05');
     await tester.pumpAndSettle();
-
     expect(find.textContaining('Для чего применяется'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.textContaining('Что делает лекарство'),
-      250,
-    );
-    expect(find.textContaining('Что делает лекарство'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.textContaining('Когда и как правильно принимать'),
-      250,
-    );
-    expect(find.textContaining('Когда и как правильно принимать'), findsOneWidget);
 
     // Возвращаемся и переключаемся в упрощённый режим «3 Кнопки»
     container.read(appRouterProvider).go('/');

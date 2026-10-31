@@ -279,7 +279,7 @@ class VoiceoverPlayerBar extends ConsumerWidget {
                     ),
                     onPressed: notifier.cycleSpeechRate,
                     child: Text(
-                      tts.ratePreset.label.split(' ').first,
+                      tts.ratePreset.shortLabel,
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w900,
@@ -319,6 +319,62 @@ class VoiceoverPlayerBar extends ConsumerWidget {
                     icon: const Icon(Icons.close_rounded, size: 22),
                   ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              // Быстрый выбор скорости озвучки прямо в плеере
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Text(
+                      'Скорость: ',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: isHc ? scheme.onSurface : Colors.white70,
+                      ),
+                    ),
+                    for (final preset in TtsRatePreset.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => notifier.setSpeechRate(preset),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tts.ratePreset == preset
+                                  ? (isHc
+                                      ? scheme.onSurface
+                                      : const Color(0xFF2DD4BF))
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isHc
+                                    ? scheme.onSurface
+                                    : Colors.white.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              preset.shortLabel,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                                color: tts.ratePreset == preset
+                                    ? (isHc
+                                        ? scheme.surface
+                                        : const Color(0xFF0A3D35))
+                                    : (isHc ? scheme.onSurface : Colors.white),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 6),
               ClipRRect(
