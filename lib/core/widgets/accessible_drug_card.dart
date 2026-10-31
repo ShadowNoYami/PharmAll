@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/smart_cart/domain/generic_matcher.dart';
 import '../domain/models/drug.dart';
 import '../providers/app_providers.dart';
+import '../services/tts_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 
 /// Понятная и наглядная карточка лекарственного препарата (WCAG 2.1 Level AAA).
 ///
 /// * Сразу показывает простыми словами, **для чего нужно лекарство** и **когда его принимать**.
+/// * Кнопка «🔊» озвучивает голосом назначение, способ приёма и цену препарата.
 /// * Кнопка «О лекарстве» открывает подробную инструкцию (что делает, от чего помогает,
 ///   в какое время суток пить) и цены в аптеках.
 /// * Если препарат уже в корзине, вместо запутанной кнопки «+1» появляются удобные кнопки `−` и `+`.
@@ -32,6 +34,7 @@ class AccessibleDrugCard extends ConsumerWidget {
     final market = ref.watch(marketProvider);
     final settings = ref.watch(accessibilityProvider);
     final cart = ref.watch(cartProvider);
+    final tts = ref.watch(ttsProvider);
     final minPrice = market.minPrice(drug.id);
     final pharmaciesCount = market.pharmaciesWithStock(drug.id);
     final genericMatch = GenericMatcher.findCheaperGeneric(drug, market);
@@ -42,6 +45,8 @@ class AccessibleDrugCard extends ConsumerWidget {
     final catColor = isHc ? scheme.onSurface : AppTheme.categoryColor(drug.category);
     final catIcon = AppTheme.categoryIcon(drug.category);
 
+    final voiceTitle = 'О лекарстве: ${drug.displayName}';
+    final isSpeakingThisCard = tts.isActive && tts.currentTitle == voiceTitle;
     final semanticSummary = drug.semanticLabel(minPrice: minPrice);
 
     return Card(
@@ -240,31 +245,70 @@ class AccessibleDrugCard extends ConsumerWidget {
 
             const SizedBox(height: 14),
 
-            // 5. Крупные и понятные кнопки действий
+            // 5. Крупные и понятные кнопки действий (Озвучить + О лекарстве + В корзину)
             Row(
               children: [
+                // Кнопка быстрой озвучки карточки препарата
+                Semantics(
+                  button: true,
+                  label: isSpeakingThisCard
+                      ? 'Остановить озвучку ${drug.displayName}'
+                      : 'Озвучить карточку ${drug.displayName}',
+                  excludeSemantics: true,
+                  child: IconButton.outlined(
+                    tooltip: isSpeakingThisCard ? 'Остановить озвучку' : 'Озвучить',
+                    style: IconButton.styleFrom(
+                      minimumSize: Size(minBtnHeight, minBtnHeight),
+                      backgroundColor: isSpeakingThisCard
+                          ? (isHc ? scheme.onSurface : AppTheme.brandPrimary)
+                          : null,
+                      foregroundColor: isSpeakingThisCard
+                          ? (isHc ? scheme.surface : Colors.white)
+                          : (isHc ? scheme.onSurface : AppTheme.brandPrimary),
+                    ),
+                    onPressed: () {
+                      final text = PageVoiceoverBuilder.buildFullDrugGuideText(
+                        drug,
+                        market: market,
+                      );
+                      ref.read(ttsProvider.notifier).toggleSpeak(
+                            text,
+                            title: voiceTitle,
+                          );
+                    },
+                    icon: Icon(
+                      isSpeakingThisCard
+                          ? Icons.stop_circle_rounded
+                          : Icons.volume_up_rounded,
+                      size: 22,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 // Кнопка подробного описания («О лекарстве»)
                 Semantics(
                   button: true,
-                  label: 'Подробно о лекарстве ${drug.displayName}: что делает, для чего, когда принимать и цены',
+                  label:
+                      'Подробно о лекарстве ${drug.displayName}: что делает, для чего, когда принимать и цены',
                   excludeSemantics: true,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       minimumSize: Size(minBtnHeight, minBtnHeight),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                     ),
                     onPressed: onTapDetails,
                     icon: const Icon(Icons.menu_book_rounded, size: 20),
                     label: const Text('О лекарстве'),
                   ),
                 ),
-                SizedBox(width: settings.tremorFilterEnabled ? 14 : 10),
+                SizedBox(width: settings.tremorFilterEnabled ? 12 : 8),
                 // Кнопка «В корзину» или удобный счётчик «− 1 шт. +»
                 Expanded(
                   child: inCartItem == null
                       ? Semantics(
                           button: true,
-                          label: 'Взять ${drug.displayName} в корзину за ${minPrice != null ? spokenTenge(minPrice) : ""}',
+                          label:
+                              'Взять ${drug.displayName} в корзину за ${minPrice != null ? spokenTenge(minPrice) : ""}',
                           excludeSemantics: true,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(

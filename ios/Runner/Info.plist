@@ -45,5 +45,13 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Микрофон используется для голосового поиска лекарств и голосового управления Pharmall.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Распознавание речи помогает быстро находить лекарства и управлять приложением голосом.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Камера используется для сканирования бумажных рецептов врача и упаковок лекарств.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Галерея используется для загрузки фотографии бумажного рецепта или упаковки препарата.</string>
 </dict>
 </plist>

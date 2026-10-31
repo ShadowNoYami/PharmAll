@@ -4,17 +4,18 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/domain/models/drug.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/services/tts_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/accessibility_app_bar.dart';
 import '../../smart_cart/domain/generic_matcher.dart';
 
 /// Страница лекарства с понятным человеческим описанием сразу на первом экране:
-/// 1. **Коротко — зачем нужны эти таблетки** + кнопка озвучки голосом.
-/// 2. **Для чего применяется** (от каких симптомов и болезней помогает).
-/// 3. **Что делает лекарство** (как работает в организме простыми словами).
-/// 4. **Когда и как принимать** (наглядная шкала Утро / День / Вечер, связь с едой, дозировка).
-/// 5. **Важно помнить** (предупреждения и ограничения без сложного медицинского жаргона).
+/// 1. **Коротко — зачем нужны эти таблетки** + кнопка полной озвучки голосом.
+/// 2. **Для чего применяется** (от каких симптомов и болезней помогает) + озвучка раздела.
+/// 3. **Что делает лекарство** (как работает в организме простыми словами) + озвучка раздела.
+/// 4. **Когда и как принимать** (наглядная шкала Утро / День / Вечер, связь с едой, дозировка) + озвучка раздела.
+/// 5. **Важно помнить** (предупреждения и ограничения без сложного медицинского жаргона) + озвучка раздела.
 /// 6. **Выгодный аналог** и **цены в аптеках рядом** + закреплённая кнопка покупки внизу экрана.
 class DrugDetailScreen extends ConsumerWidget {
   const DrugDetailScreen({super.key, required this.drugId});
@@ -26,6 +27,7 @@ class DrugDetailScreen extends ConsumerWidget {
     final market = ref.watch(marketProvider);
     final settings = ref.watch(accessibilityProvider);
     final cart = ref.watch(cartProvider);
+    final tts = ref.watch(ttsProvider);
     final drug = market.drugById(drugId);
 
     if (drug == null) {
@@ -50,8 +52,19 @@ class DrugDetailScreen extends ConsumerWidget {
     final catColor = isHc ? scheme.onSurface : AppTheme.categoryColor(drug.category);
     final catIcon = AppTheme.categoryIcon(drug.category);
 
+    final fullGuideTitle = 'Инструкция: ${drug.displayName}';
+    final fullGuideScript = PageVoiceoverBuilder.buildFullDrugGuideText(
+      drug,
+      market: market,
+    );
+    final isSpeakingFull = tts.isActive && tts.currentTitle == fullGuideTitle;
+
     return Scaffold(
-      appBar: AccessibilityAppBar(title: drug.displayName),
+      appBar: AccessibilityAppBar(
+        title: drug.displayName,
+        customVoiceoverTitle: fullGuideTitle,
+        customVoiceoverText: fullGuideScript,
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
@@ -123,29 +136,30 @@ class DrugDetailScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
                             minimumSize: const Size(48, 48),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            backgroundColor: isSpeakingFull
+                                ? (isHc ? scheme.onSurface : AppTheme.brandPrimary)
+                                : null,
+                            foregroundColor: isSpeakingFull
+                                ? (isHc ? scheme.surface : Colors.white)
+                                : null,
                           ),
                           onPressed: () {
-                            final spokenText = '${drug.displayName}. '
-                                'Для чего нужно: ${drug.humanPurpose}. '
-                                'Что делает: ${drug.humanWhatItDoes} '
-                                'Когда принимать: ${drug.humanWhenToTake}. '
-                                'Как принимать: ${drug.humanHowToTake}';
-                            announceForAccessibility(spokenText, enabled: true);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                duration: const Duration(seconds: 5),
-                                content: Text(
-                                  '🔊 Озвучиваем: ${drug.displayName} — ${drug.humanPurpose}',
-                                ),
-                              ),
-                            );
+                            ref.read(ttsProvider.notifier).toggleSpeak(
+                                  fullGuideScript,
+                                  title: fullGuideTitle,
+                                );
                           },
-                          icon: const Icon(Icons.volume_up_rounded, size: 22),
-                          label: const Text('Озвучить'),
+                          icon: Icon(
+                            isSpeakingFull
+                                ? Icons.stop_circle_rounded
+                                : Icons.volume_up_rounded,
+                            size: 22,
+                          ),
+                          label: Text(isSpeakingFull ? 'Стоп' : 'Озвучить'),
                         ),
                       ],
                     ),
@@ -197,6 +211,11 @@ class DrugDetailScreen extends ConsumerWidget {
             highContrast: isHc,
             title: 'Для чего применяется (от чего помогает)',
             subtitle: 'Симптомы и состояния, при которых назначают это лекарство:',
+            onSpeak: () => ref.read(ttsProvider.notifier).toggleSpeak(
+                  'Для чего применяется ${drug.displayName}: '
+                  '${drug.indications.isNotEmpty ? drug.indications.join(". ") : drug.humanPurpose}',
+                  title: '${drug.displayName} · Для чего применяется',
+                ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -245,6 +264,10 @@ class DrugDetailScreen extends ConsumerWidget {
             highContrast: isHc,
             title: 'Что делает лекарство (как работает)',
             subtitle: 'Объяснение действия препарата простыми словами:',
+            onSpeak: () => ref.read(ttsProvider.notifier).toggleSpeak(
+                  'Что делает ${drug.displayName}: ${drug.humanWhatItDoes}',
+                  title: '${drug.displayName} · Что делает',
+                ),
             child: Text(
               drug.humanWhatItDoes,
               style: const TextStyle(
@@ -265,6 +288,13 @@ class DrugDetailScreen extends ConsumerWidget {
             highContrast: isHc,
             title: 'Когда и как правильно принимать',
             subtitle: 'Время суток, связь с едой и правила приёма:',
+            onSpeak: () => ref.read(ttsProvider.notifier).toggleSpeak(
+                  'Когда и как принимать ${drug.displayName}. '
+                  'Связь с едой: ${drug.mealRelation}. '
+                  'Когда пить: ${drug.humanWhenToTake}. '
+                  'Как принимать: ${drug.humanHowToTake}',
+                  title: '${drug.displayName} · Когда и как принимать',
+                ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -345,6 +375,10 @@ class DrugDetailScreen extends ConsumerWidget {
               highContrast: isHc,
               title: 'Важно помнить (меры предосторожности)',
               subtitle: 'Обратите внимание перед началом приёма:',
+              onSpeak: () => ref.read(ttsProvider.notifier).toggleSpeak(
+                    'Важно помнить при приёме ${drug.displayName}: ${drug.warnings.join(". ")}',
+                    title: '${drug.displayName} · Важно помнить',
+                  ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -662,6 +696,7 @@ class _GuideSectionCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.child,
+    this.onSpeak,
   });
 
   final IconData icon;
@@ -670,6 +705,7 @@ class _GuideSectionCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget child;
+  final VoidCallback? onSpeak;
 
   @override
   Widget build(BuildContext context) {
@@ -724,6 +760,12 @@ class _GuideSectionCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onSpeak != null)
+                  IconButton(
+                    tooltip: 'Озвучить раздел «$title»',
+                    onPressed: onSpeak,
+                    icon: const Icon(Icons.volume_up_rounded, size: 22),
+                  ),
               ],
             ),
             const Divider(height: 20),

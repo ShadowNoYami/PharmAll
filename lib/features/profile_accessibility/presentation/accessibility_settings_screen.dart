@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../../core/services/tts_service.dart';
 import '../../../core/widgets/accessibility_app_bar.dart';
 import '../domain/accessibility_settings.dart';
 
 /// Экран настроек удобства и доступности:
 /// * Без сложных технических терминов — всё написано понятным человеческим языком.
 /// * Быстрый выбор вида приложения («Обычный», «Для слабовидящих», «3 большие кнопки»).
+/// * Полноценное управление озвучкой страниц (скорость речи, авто-озвучка экранов, тест голоса).
 /// * Настройка размера букв в 1 нажатие + компенсация тремора рук + голосовые подсказки.
 class AccessibilitySettingsScreen extends ConsumerWidget {
   const AccessibilitySettingsScreen({super.key});
@@ -17,6 +19,8 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(accessibilityProvider);
     final notifier = ref.read(accessibilityProvider.notifier);
+    final tts = ref.watch(ttsProvider);
+    final ttsNotifier = ref.read(ttsProvider.notifier);
     final profile = ref.watch(userProfileProvider);
 
     return Scaffold(
@@ -65,8 +69,107 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
             const SizedBox(height: 10),
           ],
 
-          // 2. Размер букв и крупные кнопки
+          // 2. Голосовая озвучка страниц (TTS)
           const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.record_voice_over_rounded, size: 28),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Озвучка страниц голосом (диктор)',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'На любой странице можно нажать кнопку «🔊 Вслух» в верхней шапке, '
+                    'и голосовой помощник зачитает содержимое экрана.',
+                    style: TextStyle(fontSize: 14, height: 1.35),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Скорость чтения:',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final preset in TtsRatePreset.values) ...[
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: tts.ratePreset == preset
+                                ? FilledButton(
+                                    onPressed: () => ttsNotifier.setSpeechRate(preset),
+                                    child: Text(
+                                      preset.label,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  )
+                                : OutlinedButton(
+                                    onPressed: () => ttsNotifier.setSpeechRate(preset),
+                                    child: Text(
+                                      preset.label,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Автоматически озвучивать экран при переходе',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                    ),
+                    subtitle: const Text(
+                      'Диктор сам прочитает краткую сводку при открытии Корзины, Каталога или Опекуна',
+                    ),
+                    value: tts.autoReadPages,
+                    onChanged: ttsNotifier.toggleAutoReadPages,
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      final pageAudio =
+                          PageVoiceoverBuilder.buildAccessibilityScript(ref);
+                      ttsNotifier.toggleSpeak(
+                        pageAudio.script,
+                        title: pageAudio.title,
+                      );
+                    },
+                    icon: Icon(
+                      tts.isActive
+                          ? Icons.stop_circle_rounded
+                          : Icons.volume_up_rounded,
+                    ),
+                    label: Text(
+                      tts.isActive
+                          ? 'Остановить проверку озвучки'
+                          : 'Проверить озвучку этой страницы',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // 3. Размер букв и крупные кнопки
+          const SizedBox(height: 14),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -126,11 +229,11 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
-                      'Голосовые подсказки',
+                      'Голосовые подсказки при действиях',
                       style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
                     ),
                     subtitle: const Text(
-                      'Озвучивать вслух добавление лекарств в корзину и инструкции',
+                      'Озвучивать вслух добавление лекарств в корзину и смену режима',
                     ),
                     value: settings.voiceAnnouncementsEnabled,
                     onChanged: notifier.toggleVoiceAnnouncements,
@@ -140,7 +243,7 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
             ),
           ),
 
-          // 3. Контрастная цветовая схема (для слабовидящих)
+          // 4. Контрастная цветовая схема (для слабовидящих)
           const SizedBox(height: 16),
           const Text(
             'Контрастные цвета для слабовидящих:',
@@ -181,7 +284,7 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
             ),
           ],
 
-          // 4. Профиль пациента и связанного родственника
+          // 5. Профиль пациента и связанного родственника
           const SizedBox(height: 10),
           Card(
             child: Padding(

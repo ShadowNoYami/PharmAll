@@ -415,7 +415,7 @@ class CartNotifier extends Notifier<CartState> {
     for (final line in scan.recognizedLines) {
       final target =
           (preferGenerics && line.cheaperGeneric != null) ? line.cheaperGeneric! : line.matchedDrug;
-      addDrug(target);
+      addDrug(target, quantity: line.detectedQuantity);
     }
   }
 

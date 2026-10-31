@@ -128,16 +128,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     decoration: InputDecoration(
                       hintText: 'Название или от чего (давление, боль, Конкор...)',
                       prefixIcon: const Icon(Icons.search_rounded, size: 28),
-                      suffixIcon: filter.query.isNotEmpty
-                          ? IconButton(
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (filter.query.isNotEmpty)
+                            IconButton(
                               tooltip: 'Очистить поиск',
                               onPressed: () {
                                 _queryController.clear();
                                 ref.read(searchFilterProvider.notifier).setQuery('');
                               },
                               icon: const Icon(Icons.clear_rounded),
-                            )
-                          : null,
+                            ),
+                          IconButton(
+                            tooltip: 'Голосовой ввод в строку поиска',
+                            onPressed: _openVoiceSearch,
+                            icon: const Icon(Icons.mic_rounded),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

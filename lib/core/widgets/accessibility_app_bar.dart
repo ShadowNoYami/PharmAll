@@ -4,21 +4,30 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/profile_accessibility/domain/accessibility_settings.dart';
 import '../providers/app_providers.dart';
+import '../services/tts_service.dart';
+import '../theme/app_theme.dart';
 
 /// Понятная и просторная верхняя шапка приложения:
 /// * Не перегружена мелкими кнопками — заголовок всегда читается целиком.
-/// * Крупная понятная кнопка «Экран / Шрифт» открывает панель быстрого переключения:
-///   размера букв, режима «3 Кнопки», режима для слабовидящих и роли («Пациент / Близкий»).
+/// * Кнопка **«🔊 Озвучить»** зачитывает вслух содержимое текущей страницы.
+/// * Крупная понятная кнопка «Вид / Крупно» открывает панель быстрого переключения:
+///   размера букв, озвучки, режима «3 Кнопки», режима для слабовидящих и роли («Пациент / Опекун»).
 class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const AccessibilityAppBar({
     super.key,
     required this.title,
     this.showRoleBadge = true,
+    this.showVoiceoverButton = true,
+    this.customVoiceoverTitle,
+    this.customVoiceoverText,
     this.extraActions = const [],
   });
 
   final String title;
   final bool showRoleBadge;
+  final bool showVoiceoverButton;
+  final String? customVoiceoverTitle;
+  final String? customVoiceoverText;
   final List<Widget> extraActions;
 
   @override
@@ -32,7 +41,7 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
 
     return AppBar(
       toolbarHeight: 70,
-      titleSpacing: 16,
+      titleSpacing: 14,
       title: Text(
         title,
         maxLines: 1,
@@ -40,22 +49,32 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
       ),
       actions: [
         ...extraActions,
+        if (showVoiceoverButton)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: _PageVoiceoverButton(
+              customTitle: customVoiceoverTitle,
+              customText: customVoiceoverText,
+            ),
+          ),
         if (showRoleBadge)
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: _RoleQuickSwitchButton(settings: settings),
           ),
         Padding(
-          padding: const EdgeInsets.only(right: 12),
+          padding: const EdgeInsets.only(right: 10),
           child: Semantics(
             button: true,
-            label: 'Настроить размер текста и вид экрана. Текущий режим: ${settings.mode.title}.',
+            label:
+                'Настроить размер текста, озвучку и вид экрана. Текущий режим: ${settings.mode.title}.',
             excludeSemantics: true,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(52, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                backgroundColor: isHc ? scheme.surface : scheme.primary.withValues(alpha: 0.08),
+                minimumSize: const Size(48, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                backgroundColor:
+                    isHc ? scheme.surface : scheme.primary.withValues(alpha: 0.08),
                 side: BorderSide(
                   color: isHc ? settings.palette.foreground : scheme.primary,
                   width: isHc ? 3 : 1.8,
@@ -68,7 +87,7 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
                     : (settings.isThreeButtons
                         ? Icons.view_agenda_rounded
                         : Icons.text_fields_rounded),
-                size: 20,
+                size: 19,
               ),
               label: Text(
                 switch (settings.mode) {
@@ -82,6 +101,243 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Кнопка озвучки текущей страницы в верхней шапке (`AccessibilityAppBar`).
+class _PageVoiceoverButton extends ConsumerWidget {
+  const _PageVoiceoverButton({
+    this.customTitle,
+    this.customText,
+  });
+
+  final String? customTitle;
+  final String? customText;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tts = ref.watch(ttsProvider);
+    final settings = ref.watch(accessibilityProvider);
+    final isHc = settings.isHighContrast;
+    final scheme = Theme.of(context).colorScheme;
+    final isActive = tts.isActive;
+
+    return Semantics(
+      button: true,
+      label: isActive
+          ? 'Остановить озвучку страницы'
+          : 'Озвучить текущую страницу голосом',
+      excludeSemantics: true,
+      child: FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(46, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          backgroundColor: isHc
+              ? (isActive ? settings.palette.foreground : settings.palette.background)
+              : (isActive ? AppTheme.brandPrimary : const Color(0xFFE6F4F1)),
+          foregroundColor: isHc
+              ? (isActive ? settings.palette.background : settings.palette.foreground)
+              : (isActive ? Colors.white : AppTheme.brandPrimary),
+          side: isHc
+              ? BorderSide(color: scheme.onSurface, width: 2.5)
+              : BorderSide(
+                  color: AppTheme.brandPrimary.withValues(alpha: 0.35),
+                  width: 1.5,
+                ),
+        ),
+        onPressed: () {
+          if (isActive) {
+            ref.read(ttsProvider.notifier).stop();
+            return;
+          }
+          if (customText != null && customText!.trim().isNotEmpty) {
+            ref.read(ttsProvider.notifier).speak(
+                  customText!,
+                  title: customTitle ?? 'Озвучка страницы',
+                );
+            return;
+          }
+          String location = '/';
+          try {
+            location = GoRouterState.of(context).uri.toString();
+          } catch (_) {
+            try {
+              location = GoRouter.of(context)
+                  .routerDelegate
+                  .currentConfiguration
+                  .uri
+                  .toString();
+            } catch (_) {}
+          }
+          final pageAudio = PageVoiceoverBuilder.buildForLocation(ref, location);
+          ref.read(ttsProvider.notifier).speak(
+                pageAudio.script,
+                title: pageAudio.title,
+              );
+        },
+        icon: Icon(
+          isActive ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
+          size: 20,
+        ),
+        label: Text(
+          isActive ? 'Стоп' : 'Вслух',
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+        ),
+      ),
+    );
+  }
+}
+
+/// Плавающая панель управления голосовой озвучкой (появляется, когда диктор читает страницу или инструкцию).
+class VoiceoverPlayerBar extends ConsumerWidget {
+  const VoiceoverPlayerBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tts = ref.watch(ttsProvider);
+    if (!tts.isActive) return const SizedBox.shrink();
+
+    final settings = ref.watch(accessibilityProvider);
+    final isHc = settings.isHighContrast;
+    final scheme = Theme.of(context).colorScheme;
+    final notifier = ref.read(ttsProvider.notifier);
+
+    return Material(
+      color: isHc ? scheme.surface : const Color(0xFF0A3D35),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 12, 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: isHc ? scheme.onSurface : const Color(0xFF2DD4BF),
+              width: isHc ? 3 : 2,
+            ),
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    tts.isPaused
+                        ? Icons.pause_circle_filled_rounded
+                        : Icons.record_voice_over_rounded,
+                    color: isHc ? scheme.onSurface : const Color(0xFF5EEAD4),
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          tts.currentTitle.isEmpty
+                              ? 'Озвучка страницы'
+                              : tts.currentTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                            color: isHc ? scheme.onSurface : Colors.white,
+                          ),
+                        ),
+                        if (tts.currentWord.isNotEmpty)
+                          Text(
+                            'Читаю: «${tts.currentWord}»',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: isHc
+                                  ? scheme.onSurface
+                                  : const Color(0xFF99F6E4),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  // Переключатель скорости речи
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(52, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      foregroundColor: isHc ? scheme.onSurface : Colors.white,
+                      side: BorderSide(
+                        color: isHc
+                            ? scheme.onSurface
+                            : Colors.white.withValues(alpha: 0.45),
+                        width: isHc ? 2 : 1.2,
+                      ),
+                    ),
+                    onPressed: notifier.cycleSpeechRate,
+                    child: Text(
+                      tts.ratePreset.label.split(' ').first,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  // Пауза / Продолжить
+                  IconButton(
+                    tooltip: tts.isPaused ? 'Продолжить чтение' : 'Пауза',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(42, 42),
+                      foregroundColor: isHc ? scheme.onSurface : Colors.white,
+                    ),
+                    onPressed: () {
+                      if (tts.isPaused) {
+                        notifier.resume();
+                      } else {
+                        notifier.pause();
+                      }
+                    },
+                    icon: Icon(
+                      tts.isPaused
+                          ? Icons.play_arrow_rounded
+                          : Icons.pause_rounded,
+                      size: 24,
+                    ),
+                  ),
+                  // Остановить
+                  IconButton(
+                    tooltip: 'Остановить озвучку',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(42, 42),
+                      foregroundColor: isHc ? scheme.onSurface : Colors.white,
+                    ),
+                    onPressed: notifier.stop,
+                    icon: const Icon(Icons.close_rounded, size: 22),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: tts.progress.clamp(0.0, 1.0),
+                  minHeight: 5,
+                  backgroundColor: isHc
+                      ? scheme.onSurface.withValues(alpha: 0.2)
+                      : Colors.white.withValues(alpha: 0.2),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    isHc ? scheme.onSurface : const Color(0xFF2DD4BF),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -103,7 +359,7 @@ class _RoleQuickSwitchButton extends ConsumerWidget {
       excludeSemantics: true,
       child: FilledButton.tonalIcon(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(46, 46),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           backgroundColor: isHc
               ? settings.palette.foreground
@@ -121,7 +377,7 @@ class _RoleQuickSwitchButton extends ConsumerWidget {
             context.go('/');
           }
         },
-        icon: Icon(settings.role.icon, size: 19),
+        icon: Icon(settings.role.icon, size: 18),
         label: Text(
           isCaregiver ? 'Опекун' : 'Пациент',
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
@@ -131,7 +387,7 @@ class _RoleQuickSwitchButton extends ConsumerWidget {
   }
 }
 
-/// Удобное окно быстрой настройки экрана: размер букв, режим из 3 кнопок и контрастные цвета.
+/// Удобное окно быстрой настройки экрана: озвучка, размер букв, режим из 3 кнопок и контрастные цвета.
 Future<void> showInterfaceModeSelectorSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -148,6 +404,8 @@ class _InterfaceModeSelectorSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(accessibilityProvider);
     final notifier = ref.read(accessibilityProvider.notifier);
+    final tts = ref.watch(ttsProvider);
+    final ttsNotifier = ref.read(ttsProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
 
     return SingleChildScrollView(
@@ -174,6 +432,62 @@ class _InterfaceModeSelectorSheet extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 14),
+
+          // Быстрое управление озвучкой страницы
+          const Text(
+            'Голосовая озвучка страницы:',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    if (tts.isActive) {
+                      ttsNotifier.stop();
+                    } else {
+                      String location = '/';
+                      try {
+                        location = GoRouter.of(context)
+                            .routerDelegate
+                            .currentConfiguration
+                            .uri
+                            .toString();
+                      } catch (_) {}
+                      final pageAudio =
+                          PageVoiceoverBuilder.buildForLocation(ref, location);
+                      ttsNotifier.speak(pageAudio.script, title: pageAudio.title);
+                    }
+                  },
+                  icon: Icon(
+                    tts.isActive
+                        ? Icons.stop_circle_rounded
+                        : Icons.volume_up_rounded,
+                  ),
+                  label: Text(
+                    tts.isActive
+                        ? 'Остановить озвучку'
+                        : 'Озвучить эту страницу',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: ttsNotifier.cycleSpeechRate,
+                  child: Text(
+                    tts.ratePreset.label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
 
           // Быстрый выбор размера текста в 1 клик
           const Text(

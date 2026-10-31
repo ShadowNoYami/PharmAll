@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../../core/services/tts_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/accessibility_app_bar.dart';
@@ -72,10 +73,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
 
     ref.read(lastCompletedOrderProvider.notifier).setOrder(completed);
+    final msg =
+        'Заказ номер $orderNumber успешно оформлен на сумму ${spokenTenge(pricing.payableNow)}';
     announceForAccessibility(
-      'Заказ номер $orderNumber успешно оформлен на сумму ${spokenTenge(pricing.payableNow)}',
+      msg,
       enabled: ref.read(accessibilityProvider).voiceAnnouncementsEnabled,
     );
+    if (ref.read(accessibilityProvider).voiceAnnouncementsEnabled) {
+      ref.read(ttsProvider.notifier).speak(msg, title: 'Заказ №$orderNumber оформлен');
+    }
   }
 
   @override
@@ -105,156 +111,173 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     return Scaffold(
       appBar: const AccessibilityAppBar(title: 'Инклюзивная доставка и оплата'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+      body: Column(
         children: [
-          // Адрес получателя и выбранный сценарий
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Адрес доставки «В руки»',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${profile.patient.name} · ${profile.patient.phone}\n'
-                    '${profile.patient.address} (${profile.patient.floor} этаж'
-                    '${profile.patient.hasElevator ? ", есть лифт" : ", без лифта"})',
-                    style: const TextStyle(fontSize: 15, height: 1.35, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Сценарий: ${scenario.type.title} · Ожидание курьера ~${scenario.etaMinutes} мин',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Чекбоксы специальных инструкций для курьера
-          const Text(
-            'Специальные инструкции для курьера (инклюзивная доставка «В руки»):',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 10),
-          _InclusiveOptionTile(
-            emoji: '🔇',
-            title:
-                'Слабослышащий клиент — не звонить, только писать в чат / стучать в дверь',
-            subtitle:
-                'У курьера блокируется голосовой вызов и включается текстовый чат с уведомлением о прибытии',
-            value: delivery.hearingImpaired,
-            highContrast: isHc,
-            onChanged: (v) =>
-                ref.read(inclusiveDeliveryProvider.notifier).toggleHearing(v),
-          ),
-          const SizedBox(height: 10),
-          _InclusiveOptionTile(
-            emoji: '♿',
-            title:
-                'Маломобильный клиент — увеличенное время ожидания у двери (до 10 мин), обязательный подъем на этаж',
-            subtitle:
-                'Курьер поднимется до квартиры даже без лифта и спокойно подождёт, пока вы откроете дверь',
-            value: delivery.mobilityImpaired,
-            highContrast: isHc,
-            onChanged: (v) =>
-                ref.read(inclusiveDeliveryProvider.notifier).toggleMobility(v),
-          ),
-          const SizedBox(height: 10),
-          _InclusiveOptionTile(
-            emoji: '👁️',
-            title:
-                'Незрячий клиент — озвучить список препаратов и сроки годности при передаче',
-            subtitle:
-                'При вручении заказа курьер по чек-листу вслух зачитает название, дозировку и срок годности каждой упаковки',
-            value: delivery.visuallyImpaired,
-            highContrast: isHc,
-            onChanged: (v) =>
-                ref.read(inclusiveDeliveryProvider.notifier).toggleVisually(v),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _noteController,
-            onChanged: (v) =>
-                ref.read(inclusiveDeliveryProvider.notifier).setCustomNote(v),
-            decoration: const InputDecoration(
-              labelText: 'Дополнительный комментарий для курьера (код домофона и т.д.)',
-            ),
-          ),
-
-          // Способы оплаты (для снятия барьера недоверия у пожилых)
-          const SizedBox(height: 20),
-          const Text(
-            'Способ оплаты (безопасная сделка):',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 10),
-          for (final method in PaymentMethodType.values) ...[
-            _PaymentMethodCard(
-              method: method,
-              selected: payment == method,
-              highContrast: isHc,
-              onSelect: () =>
-                  ref.read(selectedPaymentMethodProvider.notifier).select(method),
-            ),
-            const SizedBox(height: 10),
-          ],
-
-          // Итоговая плашка и кнопка подтверждения заказа
-          const SizedBox(height: 10),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Итого к оплате:',
-                          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+          const VoiceoverPlayerBar(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+              children: [
+                // Адрес получателя и выбранный сценарий
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Адрес доставки «В руки»',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                         ),
-                      ),
-                      Text(
-                        formatTenge(pricing.payableNow),
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-                      ),
-                    ],
-                  ),
-                  if (pricing.totalSavings > 0) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Вы сэкономили ${formatTenge(pricing.totalSavings)} благодаря Умной корзине и аналогам по МНН',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: isHc ? null : AppTheme.savingsGreen,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(68),
-                    ),
-                    onPressed: _submitOrder,
-                    icon: const Icon(Icons.check_circle_rounded, size: 28),
-                    label: Text(
-                      payment == PaymentMethodType.caregiverLink
-                          ? 'Отправить заказ Опекуну на оплату'
-                          : 'Подтвердить заказ · ${formatTenge(pricing.payableNow)}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${profile.patient.name} · ${profile.patient.phone}\n'
+                          '${profile.patient.address} (${profile.patient.floor} этаж'
+                          '${profile.patient.hasElevator ? ", есть лифт" : ", без лифта"})',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.35,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Сценарий: ${scenario.type.title} · Ожидание курьера ~${scenario.etaMinutes} мин',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                        ),
+                      ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 16),
+
+                // Чекбоксы специальных инструкций для курьера
+                const Text(
+                  'Специальные инструкции для курьера (инклюзивная доставка «В руки»):',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 10),
+                _InclusiveOptionTile(
+                  emoji: '🔇',
+                  title:
+                      'Слабослышащий клиент — не звонить, только писать в чат / стучать в дверь',
+                  subtitle:
+                      'У курьера блокируется голосовой вызов и включается текстовый чат с уведомлением о прибытии',
+                  value: delivery.hearingImpaired,
+                  highContrast: isHc,
+                  onChanged: (v) =>
+                      ref.read(inclusiveDeliveryProvider.notifier).toggleHearing(v),
+                ),
+                const SizedBox(height: 10),
+                _InclusiveOptionTile(
+                  emoji: '♿',
+                  title:
+                      'Маломобильный клиент — увеличенное время ожидания у двери (до 10 мин), обязательный подъем на этаж',
+                  subtitle:
+                      'Курьер поднимется до квартиры даже без лифта и спокойно подождёт, пока вы откроете дверь',
+                  value: delivery.mobilityImpaired,
+                  highContrast: isHc,
+                  onChanged: (v) =>
+                      ref.read(inclusiveDeliveryProvider.notifier).toggleMobility(v),
+                ),
+                const SizedBox(height: 10),
+                _InclusiveOptionTile(
+                  emoji: '👁️',
+                  title:
+                      'Незрячий клиент — озвучить список препаратов и сроки годности при передаче',
+                  subtitle:
+                      'При вручении заказа курьер по чек-листу вслух зачитает название, дозировку и срок годности каждой упаковки',
+                  value: delivery.visuallyImpaired,
+                  highContrast: isHc,
+                  onChanged: (v) =>
+                      ref.read(inclusiveDeliveryProvider.notifier).toggleVisually(v),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _noteController,
+                  onChanged: (v) =>
+                      ref.read(inclusiveDeliveryProvider.notifier).setCustomNote(v),
+                  decoration: const InputDecoration(
+                    labelText: 'Дополнительный комментарий для курьера (код домофона и т.д.)',
+                  ),
+                ),
+
+                // Способы оплаты (для снятия барьера недоверия у пожилых)
+                const SizedBox(height: 20),
+                const Text(
+                  'Способ оплаты (безопасная сделка):',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 10),
+                for (final method in PaymentMethodType.values) ...[
+                  _PaymentMethodCard(
+                    method: method,
+                    selected: payment == method,
+                    highContrast: isHc,
+                    onSelect: () =>
+                        ref.read(selectedPaymentMethodProvider.notifier).select(method),
+                  ),
+                  const SizedBox(height: 10),
                 ],
-              ),
+
+                // Итоговая плашка и кнопка подтверждения заказа
+                const SizedBox(height: 10),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Итого к оплате:',
+                                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                              ),
+                            ),
+                            Text(
+                              formatTenge(pricing.payableNow),
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (pricing.totalSavings > 0) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Вы сэкономили ${formatTenge(pricing.totalSavings)} благодаря Умной корзине и аналогам по МНН',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: isHc ? null : AppTheme.savingsGreen,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(68),
+                          ),
+                          onPressed: _submitOrder,
+                          icon: const Icon(Icons.check_circle_rounded, size: 28),
+                          label: Text(
+                            payment == PaymentMethodType.caregiverLink
+                                ? 'Отправить заказ Опекуну на оплату'
+                                : 'Подтвердить заказ · ${formatTenge(pricing.payableNow)}',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -411,68 +434,85 @@ class _OrderSuccessView extends StatelessWidget {
     final instructions = order.deliveryOptions.activeInstructions;
     return Scaffold(
       appBar: const AccessibilityAppBar(title: 'Заказ оформлен'),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: Column(
         children: [
-          Card(
-            child: Padding(
+          const VoiceoverPlayerBar(),
+          Expanded(
+            child: ListView(
               padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.verified_rounded, size: 60),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Заказ №${order.orderNumber} принят!',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Сценарий: ${order.scenario.type.title}\n'
-                    'Аптеки: ${order.scenario.pharmaciesSummary}\n'
-                    'Сумма к оплате: ${formatTenge(order.pricing.payableNow)}\n'
-                    'Способ оплаты: ${order.paymentMethod.title}',
-                    style: const TextStyle(fontSize: 16, height: 1.4, fontWeight: FontWeight.w700),
-                  ),
-                  if (order.reservationCode != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'Код брони рецептурных препаратов в аптеке (на 48 ч): ${order.reservationCode}',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Icon(Icons.verified_rounded, size: 60),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Заказ №${order.orderNumber} принят!',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Сценарий: ${order.scenario.type.title}\n'
+                          'Аптеки: ${order.scenario.pharmaciesSummary}\n'
+                          'Сумма к оплате: ${formatTenge(order.pricing.payableNow)}\n'
+                          'Способ оплаты: ${order.paymentMethod.title}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            height: 1.4,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (order.reservationCode != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Код брони рецептурных препаратов в аптеке (на 48 ч): ${order.reservationCode}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                        if (instructions.isNotEmpty) ...[
+                          const Divider(height: 24),
+                          const Text(
+                            'Передано курьеру для доставки «В руки»:',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 6),
+                          for (final line in instructions)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Text('• $line', style: const TextStyle(fontSize: 15)),
+                            ),
+                        ],
+                        const SizedBox(height: 20),
+                        if (order.sentToCaregiverName != null) ...[
+                          FilledButton.icon(
+                            onPressed: onOpenCaregiver,
+                            icon: const Icon(Icons.family_restroom_rounded),
+                            label: Text(
+                              'Перейти в Режим Опекуна (${order.sentToCaregiverName})',
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: onBackToCatalog,
+                          icon: const Icon(Icons.home_rounded),
+                          label: const Text('Вернуться на главный экран'),
+                        ),
+                      ],
                     ),
-                  ],
-                  if (instructions.isNotEmpty) ...[
-                    const Divider(height: 24),
-                    const Text(
-                      'Передано курьеру для доставки «В руки»:',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 6),
-                    for (final line in instructions)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text('• $line', style: const TextStyle(fontSize: 15)),
-                      ),
-                  ],
-                  const SizedBox(height: 20),
-                  if (order.sentToCaregiverName != null) ...[
-                    FilledButton.icon(
-                      onPressed: onOpenCaregiver,
-                      icon: const Icon(Icons.family_restroom_rounded),
-                      label: Text(
-                        'Перейти в Режим Опекуна (${order.sentToCaregiverName})',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  OutlinedButton.icon(
-                    onPressed: onBackToCatalog,
-                    icon: const Icon(Icons.home_rounded),
-                    label: const Text('Вернуться на главный экран'),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],

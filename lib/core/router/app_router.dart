@@ -9,6 +9,8 @@ import '../../features/search/presentation/drug_detail_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
 import '../../features/smart_cart/presentation/smart_cart_screen.dart';
 import '../providers/app_providers.dart';
+import '../services/tts_service.dart';
+import '../widgets/accessibility_app_bar.dart';
 
 /// Конфигурация `go_router` с поддержкой Deep Links (`pharmall://pharmall.kz/caregiver?items=...`)
 /// и адаптивной нижней навигацией с крупными зонами нажатия (WCAG 2.1 Level AAA).
@@ -87,7 +89,12 @@ class _MainShellScaffold extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: navigationShell,
+      body: Column(
+        children: [
+          const VoiceoverPlayerBar(),
+          Expanded(child: navigationShell),
+        ],
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           border: Border(
@@ -105,6 +112,23 @@ class _MainShellScaffold extends ConsumerWidget {
               idx,
               initialLocation: idx == navigationShell.currentIndex,
             );
+            final tts = ref.read(ttsProvider);
+            if (tts.autoReadPages) {
+              final loc = switch (idx) {
+                0 => '/',
+                1 => '/cart',
+                2 => '/caregiver',
+                3 => '/accessibility',
+                _ => '/',
+              };
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final pageAudio = PageVoiceoverBuilder.buildForLocation(ref, loc);
+                ref.read(ttsProvider.notifier).speak(
+                      pageAudio.script,
+                      title: pageAudio.title,
+                    );
+              });
+            }
           },
           destinations: [
             NavigationDestination(
