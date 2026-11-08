@@ -493,4 +493,75 @@ void main() {
 
     expect(container.read(lastCompletedOrderProvider), isNull);
   });
+
+  testWidgets(
+      'Smart adaptive search header collapses on scroll down, stays pinned, ignores micro-jitter, and expands on scroll up',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: PharmallApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final searchFieldFinder = find.byType(TextField).first;
+    final drugListFinder = find.byType(ListView).first;
+
+    // 1. Вверху страницы панель полностью раскрыта: видны кнопки и категории
+    expect(searchFieldFinder, findsOneWidget);
+    expect(find.text('Голосовой поиск'), findsOneWidget);
+    expect(find.text('Сканер рецепта'), findsOneWidget);
+    expect(find.text('Все лекарства'), findsOneWidget);
+
+    final initialListTop = tester.getTopLeft(drugListFinder).dy;
+    final initialSearchTop = tester.getTopLeft(searchFieldFinder).dy;
+    expect(initialSearchTop, greaterThanOrEqualTo(0));
+
+    // 2. Минимальные колебания пальца (превышающие kTouchSlop = 18px, но меньшие порога 26px)
+    //    не должны сворачивать панель
+    await tester.drag(drugListFinder, const Offset(0, -28));
+    await tester.pumpAndSettle();
+    await tester.drag(drugListFinder, const Offset(0, 26));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(drugListFinder).dy, closeTo(initialListTop, 2.0));
+
+    // 3. Прокрутка вниз плавно сворачивает дополнительные элементы и поднимает список,
+    //    оставляя поле поиска закреплённым в верхней части экрана
+    await tester.drag(drugListFinder, const Offset(0, -260));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final collapsedListTop = tester.getTopLeft(drugListFinder).dy;
+    final collapsedSearchRect = tester.getRect(searchFieldFinder);
+    expect(collapsedListTop, lessThan(initialListTop - 80));
+    expect(collapsedSearchRect.top, greaterThanOrEqualTo(0));
+    expect(collapsedSearchRect.bottom, lessThanOrEqualTo(collapsedListTop + 1));
+
+    // 4. Поле поиска в свёрнутом состоянии сохраняет текст, фокус и фильтрацию
+    await tester.enterText(searchFieldFinder, 'Конкор');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Конкор'), findsWidgets);
+    expect(find.byTooltip('Голосовой ввод в строку поиска'), findsOneWidget);
+
+    // Очищаем текст поиска
+    await tester.tap(find.byTooltip('Очистить поиск'));
+    await tester.pumpAndSettle();
+
+    // 5. Прокрутка обратно вверх плавно раскрывает верхнюю панель в исходное состояние
+    await tester.drag(drugListFinder, const Offset(0, 260));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final restoredListTop = tester.getTopLeft(drugListFinder).dy;
+    expect(restoredListTop, closeTo(initialListTop, 2.0));
+  });
 }

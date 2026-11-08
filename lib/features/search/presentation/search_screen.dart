@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,10 +14,11 @@ import 'three_buttons_home_screen.dart';
 import 'voice_and_ocr_sheets.dart';
 
 /// Главный экран поиска и выбора лекарств:
-/// * Без технического шума: понятный поиск по названию или симптому («от давления», «от боли»).
-/// * Наглядные кнопки категорий с иконками («Сердце и давление», «От боли и жара», «Для желудка»).
-/// * Крупные кнопки «Голосовой поиск» и «Сканер рецепта».
-/// * Быстрый переход в «Простой режим (3 большие кнопки)» для пожилых людей.
+/// * Умная адаптивная верхняя панель: вверху страницы отображает полный интерфейс
+///   (шапку, поиск, «Голосовой поиск», «Сканер рецепта» и категории), а при прокрутке
+///   вниз плавно сворачивается (220 мс), оставляя закреплённым поле поиска.
+/// * При прокрутке обратно вверх панель плавно раскрывается.
+/// * Единый экземпляр `TextField` сохраняет текст, курсор, фокус и состояние клавиатуры.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -23,9 +26,20 @@ class SearchScreen extends ConsumerStatefulWidget {
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends ConsumerState<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen>
+    with SingleTickerProviderStateMixin {
+  static const Duration _kHeaderAnimDuration = Duration(milliseconds: 220);
+
   late final TextEditingController _queryController;
+  late final FocusNode _searchFocusNode;
+  late final ScrollController _scrollController;
+  late final AnimationController _collapseController;
+  late final Animation<double> _collapseAnimation;
+
   bool _showCatalogInThreeButtonsMode = false;
+  bool _isHeaderCollapsed = false;
+  double _lastScrollPixels = 0.0;
+  double _scrollDeltaAccumulator = 0.0;
 
   @override
   void initState() {
@@ -33,12 +47,120 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _queryController = TextEditingController(
       text: ref.read(searchFilterProvider).query,
     );
+    _searchFocusNode = FocusNode();
+    _scrollController = ScrollController();
+    _collapseController = AnimationController(
+      vsync: this,
+      duration: _kHeaderAnimDuration,
+    );
+    _collapseAnimation = CurvedAnimation(
+      parent: _collapseController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeOutCubic,
+    );
   }
 
   @override
   void dispose() {
     _queryController.dispose();
+    _searchFocusNode.dispose();
+    _scrollController.dispose();
+    _collapseController.dispose();
     super.dispose();
+  }
+
+  void _setHeaderCollapsed(bool collapsed) {
+    if (_isHeaderCollapsed == collapsed) return;
+    _isHeaderCollapsed = collapsed;
+    final disableAnimations =
+        mounted && MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      _collapseController.value = collapsed ? 1.0 : 0.0;
+    } else if (collapsed) {
+      _collapseController.forward();
+    } else {
+      _collapseController.reverse();
+    }
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    // Игнорируем горизонтальную прокрутку полосы категорий FilterChip.
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+
+    final metrics = notification.metrics;
+
+    // Если пользователь тянет список вниз в самом верху — раскрываем панель.
+    if (notification is OverscrollNotification &&
+        notification.overscroll < -6.0) {
+      _scrollDeltaAccumulator = 0.0;
+      _setHeaderCollapsed(false);
+      return false;
+    }
+
+    if (notification is ScrollStartNotification) {
+      _lastScrollPixels = metrics.pixels;
+      _scrollDeltaAccumulator = 0.0;
+      return false;
+    }
+
+    if (notification is ScrollUpdateNotification) {
+      final currentPixels = metrics.pixels;
+      final delta = currentPixels - _lastScrollPixels;
+      _lastScrollPixels = currentPixels;
+
+      // У самого верха страницы панель всегда плавно раскрывается.
+      if (currentPixels <= 12.0 && _isHeaderCollapsed && delta < 0) {
+        _scrollDeltaAccumulator = 0.0;
+        _setHeaderCollapsed(false);
+        return false;
+      }
+
+      // Игнорируем пружинящий overscroll за пределами контента.
+      if (currentPixels < 0.0 || currentPixels > metrics.maxScrollExtent) {
+        return false;
+      }
+
+      // Игнорируем синтетическую корректировку скролла во время анимации высоты шапки.
+      if (_collapseController.isAnimating && notification.dragDetails == null) {
+        return false;
+      }
+
+      // При смене направления движения пальца сбрасываем накопитель гистерезиса,
+      // чтобы мелкие колебания пальца не переключали состояние панели.
+      if ((delta > 0 && _scrollDeltaAccumulator < 0) ||
+          (delta < 0 && _scrollDeltaAccumulator > 0)) {
+        _scrollDeltaAccumulator = 0.0;
+      }
+
+      _scrollDeltaAccumulator += delta;
+
+      final settings = ref.read(accessibilityProvider);
+      final collapseThreshold = settings.tremorFilterEnabled ? 42.0 : 26.0;
+      final expandThreshold = settings.tremorFilterEnabled ? 34.0 : 20.0;
+
+      if (!_isHeaderCollapsed &&
+          currentPixels > 24.0 &&
+          metrics.maxScrollExtent > 140.0 &&
+          _scrollDeltaAccumulator >= collapseThreshold) {
+        _scrollDeltaAccumulator = 0.0;
+        _setHeaderCollapsed(true);
+      } else if (_isHeaderCollapsed &&
+          _scrollDeltaAccumulator <= -expandThreshold) {
+        _scrollDeltaAccumulator = 0.0;
+        _setHeaderCollapsed(false);
+      }
+    }
+
+    if (notification is ScrollEndNotification) {
+      _scrollDeltaAccumulator = 0.0;
+      if (metrics.pixels <= 8.0 && _isHeaderCollapsed) {
+        _setHeaderCollapsed(false);
+      }
+    }
+
+    return false;
   }
 
   Future<void> _openVoiceSearch() async {
@@ -85,53 +207,61 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final scheme = Theme.of(context).colorScheme;
     final isWideScreen = MediaQuery.sizeOf(context).width >= 480;
 
+    final appBarWidget = AccessibilityAppBar(
+      title: 'Pharmall · Аптеки',
+      extraActions: [
+        if (isWideScreen)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Semantics(
+              button: true,
+              label: 'Вход в аккаунт через Damumed или по ИИН',
+              excludeSemantics: true,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(44, 46),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                ),
+                onPressed: () => showDamumedAuthSheet(context),
+                icon: const Icon(Icons.badge_rounded, size: 18),
+                label: const Text(
+                  'ИИН / Damumed',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+                ),
+              ),
+            ),
+          ),
+        if (settings.isThreeButtons && _showCatalogInThreeButtonsMode)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: IconButton.filledTonal(
+              tooltip: 'Вернуться к 3 кнопкам',
+              style: IconButton.styleFrom(
+                minimumSize: const Size(40, 40),
+              ),
+              onPressed: () =>
+                  setState(() => _showCatalogInThreeButtonsMode = false),
+              icon: const Icon(Icons.view_agenda_rounded, size: 20),
+            ),
+          ),
+      ],
+    );
+
     return Scaffold(
-      appBar: AccessibilityAppBar(
-        title: 'Pharmall · Аптеки',
-        extraActions: [
-          if (isWideScreen)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Semantics(
-                button: true,
-                label: 'Вход в аккаунт через Damumed или по ИИН',
-                excludeSemantics: true,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(44, 46),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  ),
-                  onPressed: () => showDamumedAuthSheet(context),
-                  icon: const Icon(Icons.badge_rounded, size: 18),
-                  label: const Text(
-                    'ИИН / Damumed',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
-                  ),
-                ),
-              ),
-            ),
-          if (settings.isThreeButtons && _showCatalogInThreeButtonsMode)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: IconButton.filledTonal(
-                tooltip: 'Вернуться к 3 кнопкам',
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(40, 40),
-                ),
-                onPressed: () => setState(() => _showCatalogInThreeButtonsMode = false),
-                icon: const Icon(Icons.view_agenda_rounded, size: 20),
-              ),
-            ),
-        ],
-      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final textScale = MediaQuery.textScalerOf(context).scale(1.0);
           final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
           final isShortViewport =
-              keyboardOpen || constraints.maxHeight < 520 || textScale > 1.35;
+              keyboardOpen || constraints.maxHeight < 580 || textScale > 1.35;
           final stackSearchButtons =
               constraints.maxWidth < 350 || textScale > 1.35;
+          final btnVertPad = textScale > 1.35 ? 6.0 : 10.0;
+          final effectiveMinTarget =
+              textScale > 1.35 ? (minTarget - 6).clamp(44.0, 64.0) : minTarget;
 
           final voiceAndOcrButtons = stackSearchButtons
               ? Column(
@@ -144,10 +274,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       excludeSemantics: true,
                       child: FilledButton.tonalIcon(
                         style: FilledButton.styleFrom(
-                          minimumSize: Size.fromHeight(minTarget),
-                          padding: const EdgeInsets.symmetric(
+                          minimumSize: Size.fromHeight(effectiveMinTarget),
+                          padding: EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 10,
+                            vertical: btnVertPad,
                           ),
                         ),
                         onPressed: _openVoiceSearch,
@@ -158,7 +288,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     Semantics(
                       button: true,
                       label:
@@ -166,10 +296,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       excludeSemantics: true,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
-                          minimumSize: Size.fromHeight(minTarget),
-                          padding: const EdgeInsets.symmetric(
+                          minimumSize: Size.fromHeight(effectiveMinTarget),
+                          padding: EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 10,
+                            vertical: btnVertPad,
                           ),
                         ),
                         onPressed: _openOcrScanner,
@@ -195,10 +325,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         excludeSemantics: true,
                         child: FilledButton.tonalIcon(
                           style: FilledButton.styleFrom(
-                            minimumSize: Size.fromHeight(minTarget),
-                            padding: const EdgeInsets.symmetric(
+                            minimumSize: Size.fromHeight(effectiveMinTarget),
+                            padding: EdgeInsets.symmetric(
                               horizontal: 10,
-                              vertical: 10,
+                              vertical: btnVertPad,
                             ),
                           ),
                           onPressed: _openVoiceSearch,
@@ -220,10 +350,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         excludeSemantics: true,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            minimumSize: Size.fromHeight(minTarget),
-                            padding: const EdgeInsets.symmetric(
+                            minimumSize: Size.fromHeight(effectiveMinTarget),
+                            padding: EdgeInsets.symmetric(
                               horizontal: 10,
-                              vertical: 10,
+                              vertical: btnVertPad,
                             ),
                           ),
                           onPressed: _openOcrScanner,
@@ -244,7 +374,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
           final categoryChipsBar = SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: textScale > 1.35 ? 4 : 8,
+            ),
             child: Row(
               children: [
                 FilterChip(
@@ -380,79 +513,219 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           );
 
+          // При открытой клавиатуре на очень низком экране автоматически сворачиваем
+          // дополнительные элементы шапки, оставляя закреплённым поле поиска.
+          final forceCollapseForKeyboard =
+              keyboardOpen && constraints.maxHeight < 520;
+          final maxCollapsibleExtrasHeight =
+              (constraints.maxHeight - 210.0).clamp(0.0, 420.0);
+
           return Column(
             children: [
-              // Верхняя панель поиска (Текст + Голос + Сканер рецепта)
-              Container(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  isShortViewport ? 8 : 12,
-                  16,
-                  isShortViewport ? 8 : 12,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: Theme.of(context).dividerColor,
-                      width: isHc ? 3 : 1,
-                    ),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      textField: true,
-                      label:
-                          'Поле поиска лекарств по названию или симптому (например: от давления, от головы, Конкор).',
-                      child: TextField(
-                        controller: _queryController,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                        textInputAction: TextInputAction.search,
-                        onChanged: (v) =>
-                            ref.read(searchFilterProvider.notifier).setQuery(v),
-                        decoration: InputDecoration(
-                          hintText:
-                              'Название или от чего (давление, боль, Конкор...)',
-                          prefixIcon:
-                              const Icon(Icons.search_rounded, size: 28),
-                          suffixIcon: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (filter.query.isNotEmpty)
-                                IconButton(
-                                  tooltip: 'Очистить поиск',
-                                  onPressed: () {
-                                    _queryController.clear();
-                                    ref
-                                        .read(searchFilterProvider.notifier)
-                                        .setQuery('');
-                                  },
-                                  icon: const Icon(Icons.clear_rounded),
-                                ),
-                              IconButton(
-                                tooltip: 'Голосовой ввод в строку поиска',
-                                onPressed: _openVoiceSearch,
-                                icon: const Icon(Icons.mic_rounded),
-                              ),
-                            ],
+              // Умная адаптивная верхняя панель с закреплённым полем поиска
+              AnimatedBuilder(
+                animation: _collapseAnimation,
+                builder: (context, _) {
+                  final progress = forceCollapseForKeyboard
+                      ? 1.0
+                      : _collapseAnimation.value.clamp(0.0, 1.0);
+                  final visibilityFactor = (1.0 - progress).clamp(0.0, 1.0);
+                  final isFullyCollapsed = progress >= 0.98;
+                  final searchVerticalPad = lerpDouble(
+                    isShortViewport ? 6.0 : 10.0,
+                    8.0,
+                    progress,
+                  )!;
+
+                  return Material(
+                    color: scheme.surface,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          boxShadow: progress > 0.05 && !isHc
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black
+                                        .withValues(alpha: 0.07 * progress),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ]
+                              : null,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: Theme.of(context).dividerColor,
+                              width: isHc ? 3 : 1,
+                            ),
                           ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 1. Сворачиваемая верхняя шапка (заголовок и быстрые переключатели)
+                            ClipRect(
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                heightFactor: visibilityFactor,
+                                child: Opacity(
+                                  opacity: visibilityFactor,
+                                  child: ExcludeSemantics(
+                                    excluding: isFullyCollapsed,
+                                    child: ExcludeFocus(
+                                      excluding: isFullyCollapsed,
+                                      child: MediaQuery.removePadding(
+                                        context: context,
+                                        removeTop: true,
+                                        child: appBarWidget,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // 2. Всегда закреплённое поле поиска (единый экземпляр TextField)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                searchVerticalPad,
+                                16,
+                                searchVerticalPad,
+                              ),
+                              child: Row(
+                                children: [
+                                  if (isFullyCollapsed &&
+                                      settings.isThreeButtons &&
+                                      _showCatalogInThreeButtonsMode)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: IconButton.filledTonal(
+                                        tooltip: 'Вернуться к 3 кнопкам',
+                                        style: IconButton.styleFrom(
+                                          minimumSize: const Size(44, 44),
+                                        ),
+                                        onPressed: () => setState(
+                                          () => _showCatalogInThreeButtonsMode =
+                                              false,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.view_agenda_rounded,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: Semantics(
+                                      textField: true,
+                                      label:
+                                          'Поле поиска лекарств по названию или симптому (например: от давления, от головы, Конкор).',
+                                      child: TextField(
+                                        controller: _queryController,
+                                        focusNode: _searchFocusNode,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                        textInputAction: TextInputAction.search,
+                                        onChanged: (v) => ref
+                                            .read(searchFilterProvider.notifier)
+                                            .setQuery(v),
+                                        decoration: InputDecoration(
+                                          hintText:
+                                              'Название или от чего (давление, боль, Конкор...)',
+                                          prefixIcon: const Icon(
+                                            Icons.search_rounded,
+                                            size: 28,
+                                          ),
+                                          suffixIcon: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (filter.query.isNotEmpty)
+                                                IconButton(
+                                                  tooltip: 'Очистить поиск',
+                                                  onPressed: () {
+                                                    _queryController.clear();
+                                                    ref
+                                                        .read(
+                                                          searchFilterProvider
+                                                              .notifier,
+                                                        )
+                                                        .setQuery('');
+                                                  },
+                                                  icon: const Icon(
+                                                    Icons.clear_rounded,
+                                                  ),
+                                                ),
+                                              IconButton(
+                                                tooltip:
+                                                    'Голосовой ввод в строку поиска',
+                                                onPressed: _openVoiceSearch,
+                                                icon: const Icon(
+                                                  Icons.mic_rounded,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // 3. Сворачиваемые дополнительные элементы (Голосовой поиск, Сканер рецепта и категории)
+                            ClipRect(
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                heightFactor: visibilityFactor,
+                                child: Opacity(
+                                  opacity: visibilityFactor,
+                                  child: ExcludeSemantics(
+                                    excluding: isFullyCollapsed,
+                                    child: ExcludeFocus(
+                                      excluding: isFullyCollapsed,
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          maxHeight: maxCollapsibleExtrasHeight,
+                                        ),
+                                        child: SingleChildScrollView(
+                                          physics:
+                                              const NeverScrollableScrollPhysics(),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Padding(
+                                                padding: EdgeInsets.fromLTRB(
+                                                  16,
+                                                  2,
+                                                  16,
+                                                  isShortViewport ? 4 : 6,
+                                                ),
+                                                child: voiceAndOcrButtons,
+                                              ),
+                                              categoryChipsBar,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    if (!isShortViewport) ...[
-                      const SizedBox(height: 10),
-                      voiceAndOcrButtons,
-                    ],
-                  ],
-                ),
+                  );
+                },
               ),
-
-              if (!isShortViewport) categoryChipsBar,
 
               // Подсказка, если сработала защита от опечаток
               if (filter.query.isNotEmpty &&
@@ -474,84 +747,80 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
               // Список понятных карточек лекарств
               Expanded(
-                child: results.isEmpty
-                    ? SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isShortViewport) ...[
-                              voiceAndOcrButtons,
-                              const SizedBox(height: 8),
-                              categoryChipsBar,
-                              const SizedBox(height: 12),
-                            ],
-                            const Icon(
-                              Icons.medication_liquid_rounded,
-                              size: 56,
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'Лекарство не найдено',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _onScrollNotification,
+                  child: results.isEmpty
+                      ? SingleChildScrollView(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.medication_liquid_rounded,
+                                size: 56,
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Попробуйте сказать название голосом, сфотографировать рецепт или сбросить фильтр.',
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              onPressed: () {
-                                _queryController.clear();
-                                ref.read(searchFilterProvider.notifier).reset();
-                              },
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('Показать все лекарства'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                        itemCount: results.length + 1,
-                        separatorBuilder: (_, _) => SizedBox(
-                          height: settings.tremorFilterEnabled ? 18 : 14,
-                        ),
-                        itemBuilder: (context, index) {
-                          if (index == 0) {
-                            if (isShortViewport) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  voiceAndOcrButtons,
-                                  const SizedBox(height: 6),
-                                  categoryChipsBar,
-                                  const SizedBox(height: 6),
-                                  const DamumedAccountBanner(compact: true),
-                                  if (cart.totalPacks > 0) ...[
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Лекарство не найдено',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Попробуйте сказать название голосом, сфотографировать рецепт или сбросить фильтр.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: () {
+                                  _queryController.clear();
+                                  ref
+                                      .read(searchFilterProvider.notifier)
+                                      .reset();
+                                  _setHeaderCollapsed(false);
+                                },
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Показать все лекарства'),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                          itemCount: results.length + 1,
+                          separatorBuilder: (_, _) => SizedBox(
+                            height: settings.tremorFilterEnabled ? 18 : 14,
+                          ),
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              if (isShortViewport && cart.totalPacks > 0) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const DamumedAccountBanner(compact: true),
                                     const SizedBox(height: 8),
                                     cartSummaryBanner,
                                   ],
-                                ],
-                              );
+                                );
+                              }
+                              return const DamumedAccountBanner(compact: true);
                             }
-                            return const DamumedAccountBanner(compact: true);
-                          }
-                          final hit = results[index - 1];
-                          return AccessibleDrugCard(
-                            drug: hit.drug,
-                            matchedByInn: hit.matchedByInn,
-                            matchedByTypo: hit.matchedByTypoCorrection,
-                            onTapDetails: () =>
-                                context.go('/drug/${hit.drug.id}'),
-                          );
-                        },
-                      ),
+                            final hit = results[index - 1];
+                            return AccessibleDrugCard(
+                              drug: hit.drug,
+                              matchedByInn: hit.matchedByInn,
+                              matchedByTypo: hit.matchedByTypoCorrection,
+                              onTapDetails: () =>
+                                  context.go('/drug/${hit.drug.id}'),
+                            );
+                          },
+                        ),
+                ),
               ),
 
               // Наглядная нижняя плашка корзины, если в корзине уже есть лекарства
