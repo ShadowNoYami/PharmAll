@@ -21,6 +21,7 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
     this.customVoiceoverTitle,
     this.customVoiceoverText,
     this.extraActions = const [],
+    this.fallbackBackRoute,
   });
 
   final String title;
@@ -29,6 +30,7 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
   final String? customVoiceoverTitle;
   final String? customVoiceoverText;
   final List<Widget> extraActions;
+  final String? fallbackBackRoute;
 
   @override
   Size get preferredSize => const Size.fromHeight(72);
@@ -38,69 +40,111 @@ class AccessibilityAppBar extends ConsumerWidget implements PreferredSizeWidget 
     final settings = ref.watch(accessibilityProvider);
     final isHc = settings.isHighContrast;
     final scheme = Theme.of(context).colorScheme;
+    final media = MediaQuery.of(context);
+    final screenWidth = media.size.width;
+    final textScale = media.textScaler.scale(1.0);
+    final isCompactPhone = screenWidth <= 480 || textScale > 1.15;
+    final isUltraCompact = screenWidth < 415 ||
+        textScale > 1.25 ||
+        extraActions.isNotEmpty ||
+        settings.isThreeButtons;
+    final canPop = Navigator.of(context).canPop();
 
-    return AppBar(
-      toolbarHeight: 70,
-      titleSpacing: 14,
-      title: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      actions: [
-        ...extraActions,
-        if (showVoiceoverButton)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: _PageVoiceoverButton(
-              customTitle: customVoiceoverTitle,
-              customText: customVoiceoverText,
-            ),
-          ),
-        if (showRoleBadge)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: _RoleQuickSwitchButton(settings: settings),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: Semantics(
-            button: true,
-            label:
-                'Настроить размер текста, озвучку и вид экрана. Текущий режим: ${settings.mode.title}.',
-            excludeSemantics: true,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 46),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                backgroundColor:
-                    isHc ? scheme.surface : scheme.primary.withValues(alpha: 0.08),
-                side: BorderSide(
-                  color: isHc ? settings.palette.foreground : scheme.primary,
-                  width: isHc ? 3 : 1.8,
-                ),
-              ),
-              onPressed: () => showInterfaceModeSelectorSheet(context),
-              icon: Icon(
-                settings.isHighContrast
-                    ? Icons.contrast_rounded
-                    : (settings.isThreeButtons
-                        ? Icons.view_agenda_rounded
-                        : Icons.text_fields_rounded),
-                size: 19,
-              ),
-              label: Text(
-                switch (settings.mode) {
-                  InterfaceMode.standard => 'Вид',
-                  InterfaceMode.highContrast => 'Крупно',
-                  InterfaceMode.threeButtons => '3 Кнопки',
-                },
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
-              ),
-            ),
+    // Ограничиваем масштаб шрифта внутри фиксированной шапки AppBar до 1.2x,
+    // чтобы кнопки управления и заголовок всегда помещались даже при 200% системном шрифте.
+    final appBarScaler = TextScaler.linear(textScale.clamp(0.85, 1.2));
+
+    return MediaQuery(
+      data: media.copyWith(textScaler: appBarScaler),
+      child: AppBar(
+        toolbarHeight: isCompactPhone ? 62 : 70,
+        titleSpacing: isUltraCompact ? 6 : (isCompactPhone ? 10 : 14),
+        leading: (!canPop && fallbackBackRoute != null)
+            ? IconButton(
+                tooltip: 'Назад',
+                onPressed: () => context.go(fallbackBackRoute!),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            : null,
+        title: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: isUltraCompact ? 15 : (isCompactPhone ? 17 : 20),
+            fontWeight: FontWeight.w900,
           ),
         ),
-      ],
+        actions: [
+          ...extraActions,
+          if (showVoiceoverButton)
+            Padding(
+              padding: EdgeInsets.only(right: isUltraCompact ? 3 : (isCompactPhone ? 4 : 6)),
+              child: _PageVoiceoverButton(
+                customTitle: customVoiceoverTitle,
+                customText: customVoiceoverText,
+                compact: isCompactPhone,
+                ultraCompact: isUltraCompact,
+              ),
+            ),
+          if (showRoleBadge)
+            Padding(
+              padding: EdgeInsets.only(right: isUltraCompact ? 3 : (isCompactPhone ? 4 : 6)),
+              child: _RoleQuickSwitchButton(
+                settings: settings,
+                compact: isCompactPhone,
+                iconOnly: isUltraCompact,
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.only(right: isUltraCompact ? 6 : (isCompactPhone ? 8 : 10)),
+            child: Semantics(
+              button: true,
+              label:
+                  'Настроить размер текста, озвучку и вид экрана. Текущий режим: ${settings.mode.title}.',
+              excludeSemantics: true,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(
+                    isUltraCompact ? 36 : (isCompactPhone ? 40 : 48),
+                    isUltraCompact ? 38 : (isCompactPhone ? 40 : 46),
+                  ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isUltraCompact ? 6 : (isCompactPhone ? 8 : 10),
+                    vertical: isCompactPhone ? 6 : 8,
+                  ),
+                  backgroundColor:
+                      isHc ? scheme.surface : scheme.primary.withValues(alpha: 0.08),
+                  side: BorderSide(
+                    color: isHc ? settings.palette.foreground : scheme.primary,
+                    width: isHc ? 3 : 1.8,
+                  ),
+                ),
+                onPressed: () => showInterfaceModeSelectorSheet(context),
+                icon: Icon(
+                  settings.isHighContrast
+                      ? Icons.contrast_rounded
+                      : (settings.isThreeButtons
+                          ? Icons.view_agenda_rounded
+                          : Icons.text_fields_rounded),
+                  size: isUltraCompact ? 16 : (isCompactPhone ? 17 : 19),
+                ),
+                label: Text(
+                  switch (settings.mode) {
+                    InterfaceMode.standard => 'Вид',
+                    InterfaceMode.highContrast => 'Крупно',
+                    InterfaceMode.threeButtons => '3 Кнопки',
+                  },
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: isUltraCompact ? 11 : (isCompactPhone ? 12 : 13),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -110,10 +154,14 @@ class _PageVoiceoverButton extends ConsumerWidget {
   const _PageVoiceoverButton({
     this.customTitle,
     this.customText,
+    this.compact = false,
+    this.ultraCompact = false,
   });
 
   final String? customTitle;
   final String? customText;
+  final bool compact;
+  final bool ultraCompact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -131,8 +179,14 @@ class _PageVoiceoverButton extends ConsumerWidget {
       excludeSemantics: true,
       child: FilledButton.tonalIcon(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(46, 46),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          minimumSize: Size(
+            ultraCompact ? 36 : (compact ? 40 : 46),
+            ultraCompact ? 38 : (compact ? 40 : 46),
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: ultraCompact ? 6 : (compact ? 8 : 10),
+            vertical: compact ? 6 : 8,
+          ),
           backgroundColor: isHc
               ? (isActive ? settings.palette.foreground : settings.palette.background)
               : (isActive ? AppTheme.brandPrimary : const Color(0xFFE6F4F1)),
@@ -178,11 +232,14 @@ class _PageVoiceoverButton extends ConsumerWidget {
         },
         icon: Icon(
           isActive ? Icons.stop_circle_rounded : Icons.volume_up_rounded,
-          size: 20,
+          size: ultraCompact ? 16 : (compact ? 18 : 20),
         ),
         label: Text(
           isActive ? 'Стоп' : 'Вслух',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: ultraCompact ? 11 : (compact ? 12 : 13),
+          ),
         ),
       ),
     );
@@ -399,14 +456,54 @@ class VoiceoverPlayerBar extends ConsumerWidget {
 }
 
 class _RoleQuickSwitchButton extends ConsumerWidget {
-  const _RoleQuickSwitchButton({required this.settings});
+  const _RoleQuickSwitchButton({
+    required this.settings,
+    this.compact = false,
+    this.iconOnly = false,
+  });
 
   final AccessibilitySettings settings;
+  final bool compact;
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isCaregiver = settings.role == UserRole.caregiver;
     final isHc = settings.isHighContrast;
+
+    void toggleRole() {
+      final nextRole = isCaregiver ? UserRole.patient : UserRole.caregiver;
+      ref.read(accessibilityProvider.notifier).setRole(nextRole);
+      if (nextRole == UserRole.caregiver) {
+        context.go('/caregiver');
+      } else {
+        context.go('/');
+      }
+    }
+
+    if (iconOnly) {
+      return Semantics(
+        button: true,
+        label: 'Текущий режим: ${settings.role.title}. '
+            'Нажмите, чтобы переключить между Пациентом и Родственником.',
+        excludeSemantics: true,
+        child: IconButton.filledTonal(
+          tooltip: isCaregiver ? 'Режим Опекуна' : 'Режим Пациента',
+          style: IconButton.styleFrom(
+            minimumSize: const Size(36, 38),
+            padding: const EdgeInsets.all(6),
+            backgroundColor: isHc
+                ? settings.palette.foreground
+                : (isCaregiver ? const Color(0xFFE3F2FD) : const Color(0xFFE6F4F1)),
+            foregroundColor: isHc
+                ? settings.palette.background
+                : (isCaregiver ? const Color(0xFF0A4D6E) : const Color(0xFF005246)),
+          ),
+          onPressed: toggleRole,
+          icon: Icon(settings.role.icon, size: 18),
+        ),
+      );
+    }
 
     return Semantics(
       button: true,
@@ -415,8 +512,11 @@ class _RoleQuickSwitchButton extends ConsumerWidget {
       excludeSemantics: true,
       child: FilledButton.tonalIcon(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(46, 46),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          minimumSize: Size(compact ? 40 : 46, compact ? 40 : 46),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 10,
+            vertical: compact ? 6 : 8,
+          ),
           backgroundColor: isHc
               ? settings.palette.foreground
               : (isCaregiver ? const Color(0xFFE3F2FD) : const Color(0xFFE6F4F1)),
@@ -424,19 +524,14 @@ class _RoleQuickSwitchButton extends ConsumerWidget {
               ? settings.palette.background
               : (isCaregiver ? const Color(0xFF0A4D6E) : const Color(0xFF005246)),
         ),
-        onPressed: () {
-          final nextRole = isCaregiver ? UserRole.patient : UserRole.caregiver;
-          ref.read(accessibilityProvider.notifier).setRole(nextRole);
-          if (nextRole == UserRole.caregiver) {
-            context.go('/caregiver');
-          } else {
-            context.go('/');
-          }
-        },
-        icon: Icon(settings.role.icon, size: 18),
+        onPressed: toggleRole,
+        icon: Icon(settings.role.icon, size: compact ? 16 : 18),
         label: Text(
           isCaregiver ? 'Опекун' : 'Пациент',
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: compact ? 12 : 13,
+          ),
         ),
       ),
     );
@@ -495,50 +590,46 @@ class _InterfaceModeSelectorSheet extends ConsumerWidget {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                flex: 2,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    if (tts.isActive) {
-                      ttsNotifier.stop();
-                    } else {
-                      String location = '/';
-                      try {
-                        location = GoRouter.of(context)
-                            .routerDelegate
-                            .currentConfiguration
-                            .uri
-                            .toString();
-                      } catch (_) {}
-                      final pageAudio =
-                          PageVoiceoverBuilder.buildForLocation(ref, location);
-                      ttsNotifier.speak(pageAudio.script, title: pageAudio.title);
-                    }
-                  },
-                  icon: Icon(
-                    tts.isActive
-                        ? Icons.stop_circle_rounded
-                        : Icons.volume_up_rounded,
-                  ),
-                  label: Text(
-                    tts.isActive
-                        ? 'Остановить озвучку'
-                        : 'Озвучить эту страницу',
-                  ),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (tts.isActive) {
+                    ttsNotifier.stop();
+                  } else {
+                    String location = '/';
+                    try {
+                      location = GoRouter.of(context)
+                          .routerDelegate
+                          .currentConfiguration
+                          .uri
+                          .toString();
+                    } catch (_) {}
+                    final pageAudio =
+                        PageVoiceoverBuilder.buildForLocation(ref, location);
+                    ttsNotifier.speak(pageAudio.script, title: pageAudio.title);
+                  }
+                },
+                icon: Icon(
+                  tts.isActive
+                      ? Icons.stop_circle_rounded
+                      : Icons.volume_up_rounded,
+                ),
+                label: Text(
+                  tts.isActive
+                      ? 'Остановить озвучку'
+                      : 'Озвучить эту страницу',
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: ttsNotifier.cycleSpeechRate,
-                  child: Text(
-                    tts.ratePreset.label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
-                  ),
+              OutlinedButton(
+                onPressed: ttsNotifier.cycleSpeechRate,
+                child: Text(
+                  tts.ratePreset.label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
                 ),
               ),
             ],
@@ -551,35 +642,79 @@ class _InterfaceModeSelectorSheet extends ConsumerWidget {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _FontScaleButton(
-                  label: 'Обычный',
-                  sample: 'Аа',
-                  selected: settings.textScale <= 1.05,
-                  onTap: () => notifier.setTextScale(1.0),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _FontScaleButton(
-                  label: 'Крупный',
-                  sample: 'Аа+',
-                  selected: settings.textScale > 1.05 && settings.textScale <= 1.25,
-                  onTap: () => notifier.setTextScale(1.2),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _FontScaleButton(
-                  label: 'Очень крупный',
-                  sample: 'АА++',
-                  selected: settings.textScale > 1.25,
-                  onTap: () => notifier.setTextScale(1.4),
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+              final useWrap = constraints.maxWidth < 340 || textScale > 1.3;
+              if (useWrap) {
+                final itemWidth = (constraints.maxWidth - 8) / 2;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    SizedBox(
+                      width: itemWidth,
+                      child: _FontScaleButton(
+                        label: 'Обычный',
+                        sample: 'Аа',
+                        selected: settings.textScale <= 1.05,
+                        onTap: () => notifier.setTextScale(1.0),
+                      ),
+                    ),
+                    SizedBox(
+                      width: itemWidth,
+                      child: _FontScaleButton(
+                        label: 'Крупный',
+                        sample: 'Аа+',
+                        selected:
+                            settings.textScale > 1.05 && settings.textScale <= 1.25,
+                        onTap: () => notifier.setTextScale(1.2),
+                      ),
+                    ),
+                    SizedBox(
+                      width: constraints.maxWidth,
+                      child: _FontScaleButton(
+                        label: 'Очень крупный',
+                        sample: 'АА++',
+                        selected: settings.textScale > 1.25,
+                        onTap: () => notifier.setTextScale(1.4),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: _FontScaleButton(
+                      label: 'Обычный',
+                      sample: 'Аа',
+                      selected: settings.textScale <= 1.05,
+                      onTap: () => notifier.setTextScale(1.0),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _FontScaleButton(
+                      label: 'Крупный',
+                      sample: 'Аа+',
+                      selected:
+                          settings.textScale > 1.05 && settings.textScale <= 1.25,
+                      onTap: () => notifier.setTextScale(1.2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _FontScaleButton(
+                      label: 'Очень крупный',
+                      sample: 'АА++',
+                      selected: settings.textScale > 1.25,
+                      onTap: () => notifier.setTextScale(1.4),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 18),
 

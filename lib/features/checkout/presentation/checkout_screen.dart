@@ -92,6 +92,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final delivery = ref.watch(inclusiveDeliveryProvider);
     final payment = ref.watch(selectedPaymentMethodProvider);
     final completedOrder = ref.watch(lastCompletedOrderProvider);
+    final cart = ref.watch(cartProvider);
     final settings = ref.watch(accessibilityProvider);
     final isHc = settings.isHighContrast;
 
@@ -99,7 +100,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       return _OrderSuccessView(
         order: completedOrder,
         onBackToCatalog: () {
-          ref.read(lastCompletedOrderProvider.notifier).setOrder(completedOrder);
+          ref.read(lastCompletedOrderProvider.notifier).clear();
           context.go('/');
         },
         onOpenCaregiver: () {
@@ -109,8 +110,48 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       );
     }
 
+    if (cart.items.isEmpty) {
+      return Scaffold(
+        appBar: const AccessibilityAppBar(
+          title: 'Инклюзивная доставка и оплата',
+          fallbackBackRoute: '/cart',
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.shopping_cart_outlined, size: 64),
+                const SizedBox(height: 12),
+                const Text(
+                  'Корзина пуста',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Добавьте лекарства в корзину перед оформлением доставки.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => context.go('/'),
+                  icon: const Icon(Icons.search_rounded),
+                  label: const Text('Перейти к поиску лекарств'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
-      appBar: const AccessibilityAppBar(title: 'Инклюзивная доставка и оплата'),
+      appBar: const AccessibilityAppBar(
+        title: 'Инклюзивная доставка и оплата',
+        fallbackBackRoute: '/cart',
+      ),
       body: Column(
         children: [
           const VoiceoverPlayerBar(),
@@ -228,13 +269,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
-                            const Expanded(
-                              child: Text(
-                                'Итого к оплате:',
-                                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-                              ),
+                            const Text(
+                              'Итого к оплате:',
+                              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
                             ),
                             Text(
                               formatTenge(pricing.payableNow),
@@ -260,6 +303,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(68),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
                           ),
                           onPressed: _submitOrder,
                           icon: const Icon(Icons.check_circle_rounded, size: 28),
@@ -267,6 +314,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             payment == PaymentMethodType.caregiverLink
                                 ? 'Отправить заказ Опекуну на оплату'
                                 : 'Подтвердить заказ · ${formatTenge(pricing.payableNow)}',
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,

@@ -91,7 +91,7 @@ class _SmartCartScreenState extends ConsumerState<SmartCartScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => Padding(
+      builder: (ctx) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -270,6 +270,22 @@ class _SmartCartScreenState extends ConsumerState<SmartCartScreen> {
               ),
               const SizedBox(height: 8),
             ],
+          ] else if (activeScenario.missingItems.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  activeScenario.unavailableReason ??
+                      'Выбранное количество превышает запас в одной аптеке. Уменьшите количество упаковок.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: isHc ? null : AppTheme.rxBadgeColor,
+                  ),
+                ),
+              ),
+            ),
           ],
 
           // ===================================================================
@@ -317,11 +333,18 @@ class _SmartCartScreenState extends ConsumerState<SmartCartScreen> {
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(68),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               ),
-              onPressed: () => context.go('/checkout'),
+              onPressed: activeScenario.isAvailable
+                  ? () {
+                      ref.read(lastCompletedOrderProvider.notifier).clear();
+                      context.go('/checkout');
+                    }
+                  : null,
               icon: const Icon(Icons.local_shipping_rounded, size: 28),
               label: Text(
                 'Оформить доставку · ${formatTenge(pricing.payableNow)}',
+                textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
               ),
             ),
@@ -387,110 +410,157 @@ class _CartItemTile extends ConsumerWidget {
             InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: () => context.go('/drug/${drug.id}'),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          drug.displayName,
-                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final stackItemHeader =
+                      constraints.maxWidth < 310 || textScale > 1.3;
+                  final infoCol = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        drug.displayName,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w900,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          drug.humanPurpose,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: highContrast ? scheme.onSurface : AppTheme.brandPrimary,
-                          ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        drug.humanPurpose,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: highContrast
+                              ? scheme.onSurface
+                              : AppTheme.brandPrimary,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '⏰ ${drug.usage} · Вещество: ${drug.inn}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '⏰ ${drug.usage} · Вещество: ${drug.inn}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          switch (item.rxStatus) {
-                            RxStatus.notRequired => '✓ Без рецепта',
-                            RxStatus.pending =>
-                              'Нужен рецепт (проверьте ниже по ИИН или забронируйте)',
-                            RxStatus.verified =>
-                              '✓ Электронный рецепт подтверждён (${item.ePrescriptionNumber})',
-                            RxStatus.reserved =>
-                              '✓ Отложено в аптеке по низкой цене',
-                          },
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: highContrast
-                                ? null
-                                : (item.needsRxDecision
-                                    ? AppTheme.rxBadgeColor
-                                    : AppTheme.savingsGreen),
-                          ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        switch (item.rxStatus) {
+                          RxStatus.notRequired => '✓ Без рецепта',
+                          RxStatus.pending =>
+                            'Нужен рецепт (проверьте ниже по ИИН или забронируйте)',
+                          RxStatus.verified =>
+                            '✓ Электронный рецепт подтверждён (${item.ePrescriptionNumber})',
+                          RxStatus.reserved =>
+                            '✓ Отложено в аптеке по низкой цене',
+                        },
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: highContrast
+                              ? null
+                              : (item.needsRxDecision
+                                  ? AppTheme.rxBadgeColor
+                                  : AppTheme.savingsGreen),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                      ),
+                    ],
+                  );
+                  final priceCol = Column(
+                    crossAxisAlignment: stackItemHeader
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.end,
                     children: [
                       Text(
                         formatTenge(minPrice * item.quantity),
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
                         'Инструкция →',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ],
-                  ),
-                ],
+                  );
+                  if (stackItemHeader) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        infoCol,
+                        const SizedBox(height: 8),
+                        priceCol,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: infoCol),
+                      const SizedBox(width: 10),
+                      priceCol,
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 12),
 
-            // Крупные кнопки количества
-            Row(
+            // Крупные кнопки количества (адаптивно переносятся на узких экранах и при 200% шрифте)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Semantics(
-                  button: true,
-                  label: 'Уменьшить количество ${drug.displayName}',
-                  excludeSemantics: true,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(54, 48)),
-                    onPressed: () => ref
-                        .read(cartProvider.notifier)
-                        .setQuantity(drug.id, item.quantity - 1),
-                    child: const Icon(Icons.remove_rounded),
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: 'Уменьшить количество ${drug.displayName}',
+                      excludeSemantics: true,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(52, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        onPressed: () => ref
+                            .read(cartProvider.notifier)
+                            .setQuantity(drug.id, item.quantity - 1),
+                        child: const Icon(Icons.remove_rounded),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        '${item.quantity} уп.',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Semantics(
+                      button: true,
+                      label: 'Увеличить количество ${drug.displayName}',
+                      excludeSemantics: true,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(52, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        onPressed: () => ref
+                            .read(cartProvider.notifier)
+                            .setQuantity(drug.id, item.quantity + 1),
+                        child: const Icon(Icons.add_rounded),
+                      ),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    '${item.quantity} уп.',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                  ),
-                ),
-                Semantics(
-                  button: true,
-                  label: 'Увеличить количество ${drug.displayName}',
-                  excludeSemantics: true,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(54, 48)),
-                    onPressed: () => ref
-                        .read(cartProvider.notifier)
-                        .setQuantity(drug.id, item.quantity + 1),
-                    child: const Icon(Icons.add_rounded),
-                  ),
-                ),
-                const Spacer(),
                 TextButton.icon(
                   onPressed: () => ref.read(cartProvider.notifier).removeDrug(drug.id),
                   icon: const Icon(Icons.delete_outline_rounded),
@@ -514,29 +584,59 @@ class _CartItemTile extends ConsumerWidget {
                     width: 2,
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.savings_rounded,
-                      color: highContrast ? scheme.onSurface : AppTheme.savingsGreen,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Есть точный аналог «${genericMatch.generic.displayName}» дешевле на ${formatTenge(genericMatch.totalSaving)}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () =>
-                          ref.read(cartProvider.notifier).replaceWithGeneric(genericMatch),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                    final stackGeneric =
+                        constraints.maxWidth < 310 || textScale > 1.3;
+                    final infoRow = Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.savings_rounded,
+                          color: highContrast
+                              ? scheme.onSurface
+                              : AppTheme.savingsGreen,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Есть точный аналог «${genericMatch.generic.displayName}» дешевле на ${formatTenge(genericMatch.totalSaving)}',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                    final replaceBtn = FilledButton.tonal(
+                      onPressed: () => ref
+                          .read(cartProvider.notifier)
+                          .replaceWithGeneric(genericMatch),
                       child: const Text(
                         'Заменить',
                         style: TextStyle(fontWeight: FontWeight.w900),
                       ),
-                    ),
-                  ],
+                    );
+                    if (stackGeneric) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          infoRow,
+                          const SizedBox(height: 8),
+                          replaceBtn,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: infoRow),
+                        const SizedBox(width: 8),
+                        replaceBtn,
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -588,15 +688,27 @@ class _ScenarioSelectorCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    Icon(scenario.type.icon, size: 28, color: scheme.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        scenario.type.title,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(scenario.type.icon, size: 28, color: scheme.primary),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            scenario.type.title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (available)
                       Text(
@@ -604,7 +716,9 @@ class _ScenarioSelectorCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
-                          color: highContrast ? scheme.onSurface : AppTheme.brandPrimary,
+                          color: highContrast
+                              ? scheme.onSurface
+                              : AppTheme.brandPrimary,
                         ),
                       ),
                   ],
@@ -867,6 +981,11 @@ class _UnitEconomicsCard extends StatelessWidget {
               label: 'Сервисный сбор',
               value: pricing.serviceFee == 0 ? '0 ₸' : formatTenge(pricing.serviceFee),
             ),
+            if (pricing.reservedTotal > 0)
+              _PriceRow(
+                label: 'Оплата в аптеке по брони (рецептурные)',
+                value: '−${formatTenge(pricing.reservedTotal)}',
+              ),
             if (pricing.totalSavings > 0)
               _PriceRow(
                 label: 'Ваша экономия (сравнение цен + аналоги)',
@@ -874,16 +993,18 @@ class _UnitEconomicsCard extends StatelessWidget {
                 highlightGreen: !highContrast,
               ),
             const Divider(height: 22),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                const Expanded(
-                  child: Text(
-                    'К ОПЛАТЕ',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-                  ),
+                const Text(
+                  'К ОПЛАТЕ',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
                 ),
                 Text(
-                  formatTenge(pricing.total),
+                  formatTenge(pricing.payableNow),
                   style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900),
                 ),
               ],

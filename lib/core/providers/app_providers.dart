@@ -52,6 +52,7 @@ class AccessibilityNotifier extends Notifier<AccessibilitySettings> {
   static const _kPaletteKey = 'a11y_palette';
   static const _kScaleKey = 'a11y_scale';
   static const _kTremorKey = 'a11y_tremor';
+  static const _kVoiceKey = 'a11y_voice';
   static const _kRoleKey = 'a11y_role';
 
   @override
@@ -67,15 +68,22 @@ class AccessibilityNotifier extends Notifier<AccessibilitySettings> {
       final palette = prefs.getString(_kPaletteKey);
       final scale = prefs.getDouble(_kScaleKey);
       final tremor = prefs.getBool(_kTremorKey);
+      final voice = prefs.getBool(_kVoiceKey);
       final role = prefs.getString(_kRoleKey);
-      if (mode == null && palette == null && scale == null && tremor == null && role == null) {
+      if (mode == null &&
+          palette == null &&
+          scale == null &&
+          tremor == null &&
+          voice == null &&
+          role == null) {
         return;
       }
       state = state.copyWith(
         mode: mode != null ? InterfaceMode.fromName(mode) : null,
         palette: palette != null ? HighContrastPalette.fromName(palette) : null,
-        textScale: scale,
+        textScale: scale?.clamp(1.0, 2.0),
         tremorFilterEnabled: tremor,
+        voiceAnnouncementsEnabled: voice,
         role: role != null ? UserRole.fromName(role) : null,
       );
     } catch (_) {}
@@ -88,6 +96,7 @@ class AccessibilityNotifier extends Notifier<AccessibilitySettings> {
       await prefs.setString(_kPaletteKey, state.palette.name);
       await prefs.setDouble(_kScaleKey, state.textScale);
       await prefs.setBool(_kTremorKey, state.tremorFilterEnabled);
+      await prefs.setBool(_kVoiceKey, state.voiceAnnouncementsEnabled);
       await prefs.setString(_kRoleKey, state.role.name);
     } catch (_) {}
   }
@@ -117,7 +126,7 @@ class AccessibilityNotifier extends Notifier<AccessibilitySettings> {
   }
 
   void setTextScale(double scale) {
-    state = state.copyWith(textScale: scale.clamp(1.0, 1.6));
+    state = state.copyWith(textScale: scale.clamp(1.0, 2.0));
     _persist();
   }
 
@@ -128,6 +137,7 @@ class AccessibilityNotifier extends Notifier<AccessibilitySettings> {
 
   void toggleVoiceAnnouncements(bool value) {
     state = state.copyWith(voiceAnnouncementsEnabled: value);
+    _persist();
   }
 
   void setRole(UserRole role) {
@@ -361,6 +371,7 @@ class CartState {
     required this.items,
     required this.selectedScenario,
     this.accumulatedGenericSavings = 0,
+    this.genericUnitSavings = const {},
     this.verifiedIin,
   });
 
@@ -369,6 +380,9 @@ class CartState {
 
   /// Сумма, которую пользователь уже сэкономил, нажав «Заменить на аналог и сэкономить X ₸».
   final int accumulatedGenericSavings;
+
+  /// Экономия на 1 упаковку по ID заменённого дженерика для точного пересчёта при изменении количества/удалении.
+  final Map<String, int> genericUnitSavings;
   final String? verifiedIin;
 
   int get totalPacks => items.fold(0, (s, i) => s + i.quantity);
@@ -379,6 +393,7 @@ class CartState {
     List<CartItem>? items,
     ScenarioType? selectedScenario,
     int? accumulatedGenericSavings,
+    Map<String, int>? genericUnitSavings,
     String? verifiedIin,
   }) =>
       CartState(
@@ -386,11 +401,15 @@ class CartState {
         selectedScenario: selectedScenario ?? this.selectedScenario,
         accumulatedGenericSavings:
             accumulatedGenericSavings ?? this.accumulatedGenericSavings,
+        genericUnitSavings: genericUnitSavings ?? this.genericUnitSavings,
         verifiedIin: verifiedIin ?? this.verifiedIin,
       );
 }
 
 class CartNotifier extends Notifier<CartState> {
+  static const _kCartItemsKey = 'cart_items_v1';
+  static const _kCartScenarioKey = 'cart_scenario_v1';
+
   @override
   CartState build() {
     // Предзаполненная демо-корзина (3 регулярных препарата пожилого человека:
@@ -403,26 +422,95 @@ class CartNotifier extends Notifier<CartState> {
         .map(CartItem.create)
         .toList();
 
+    _restoreCartFromPrefs();
+
     return CartState(
       items: demoDrugs,
       selectedScenario: ScenarioType.cheapest,
     );
   }
 
+  int _recalculateGenericSavings(
+    List<CartItem> items,
+    Map<String, int> unitSavings,
+  ) {
+    var total = 0;
+    for (final item in items) {
+      final savingPerUnit = unitSavings[item.drug.id];
+      if (savingPerUnit != null && savingPerUnit > 0) {
+        total += savingPerUnit * item.quantity;
+      }
+    }
+    return total;
+  }
+
+  Future<void> _restoreCartFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedPayload = prefs.getString(_kCartItemsKey);
+      final savedScenario = prefs.getString(_kCartScenarioKey);
+      if (savedPayload == null) return;
+      if (savedPayload.isEmpty) {
+        state = state.copyWith(
+          items: const [],
+          accumulatedGenericSavings: 0,
+          genericUnitSavings: const {},
+          selectedScenario: savedScenario != null
+              ? ScenarioType.fromName(savedScenario)
+              : state.selectedScenario,
+        );
+        return;
+      }
+      importFromDeepLinkPayload(
+        savedPayload,
+        scenario: savedScenario != null
+            ? ScenarioType.fromName(savedScenario)
+            : null,
+        persistAfterImport: false,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _persistCart() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = state.items.map((item) {
+        final rxCode = switch (item.rxStatus) {
+          RxStatus.verified => 'v',
+          RxStatus.reserved => 'r',
+          RxStatus.pending => 'p',
+          RxStatus.notRequired => 'n',
+        };
+        return '${item.drug.id}:${item.quantity}:$rxCode';
+      }).join(',');
+      await prefs.setString(_kCartItemsKey, payload);
+      await prefs.setString(_kCartScenarioKey, state.selectedScenario.name);
+    } catch (_) {}
+  }
+
   void selectScenario(ScenarioType type) {
     state = state.copyWith(selectedScenario: type);
+    _persistCart();
   }
 
   void addDrug(Drug drug, {int quantity = 1}) {
+    final safeQty = quantity.clamp(1, 20);
     final idx = state.items.indexWhere((i) => i.drug.id == drug.id);
     final updated = [...state.items];
     if (idx >= 0) {
       final current = updated[idx];
-      updated[idx] = current.copyWith(quantity: current.quantity + quantity);
+      updated[idx] = current.copyWith(
+        quantity: (current.quantity + safeQty).clamp(1, 20),
+      );
     } else {
-      updated.add(CartItem.create(drug, quantity: quantity));
+      updated.add(CartItem.create(drug, quantity: safeQty));
     }
-    state = state.copyWith(items: updated);
+    state = state.copyWith(
+      items: updated,
+      accumulatedGenericSavings:
+          _recalculateGenericSavings(updated, state.genericUnitSavings),
+    );
+    _persistCart();
     announceForAccessibility(
       'Добавлено в корзину: ${drug.displayName}',
       enabled: ref.read(accessibilityProvider).voiceAnnouncementsEnabled,
@@ -434,22 +522,39 @@ class CartNotifier extends Notifier<CartState> {
       removeDrug(drugId);
       return;
     }
+    final safeQty = quantity.clamp(1, 20);
+    final updated = [
+      for (final item in state.items)
+        if (item.drug.id == drugId) item.copyWith(quantity: safeQty) else item,
+    ];
     state = state.copyWith(
-      items: [
-        for (final item in state.items)
-          if (item.drug.id == drugId) item.copyWith(quantity: quantity) else item,
-      ],
+      items: updated,
+      accumulatedGenericSavings:
+          _recalculateGenericSavings(updated, state.genericUnitSavings),
     );
+    _persistCart();
   }
 
   void removeDrug(String drugId) {
+    final updated = state.items.where((i) => i.drug.id != drugId).toList();
+    final updatedUnitSavings = Map<String, int>.from(state.genericUnitSavings)
+      ..remove(drugId);
     state = state.copyWith(
-      items: state.items.where((i) => i.drug.id != drugId).toList(),
+      items: updated,
+      genericUnitSavings: updatedUnitSavings,
+      accumulatedGenericSavings:
+          _recalculateGenericSavings(updated, updatedUnitSavings),
     );
+    _persistCart();
   }
 
   void clear() {
-    state = state.copyWith(items: const [], accumulatedGenericSavings: 0);
+    state = state.copyWith(
+      items: const [],
+      accumulatedGenericSavings: 0,
+      genericUnitSavings: const {},
+    );
+    _persistCart();
   }
 
   /// Замена препарата в корзине на сертифицированный аналог (дженерик) по МНН.
@@ -461,8 +566,9 @@ class CartNotifier extends Notifier<CartState> {
             updated.indexWhere((x) => x.drug.id == match.generic.id);
         if (existingGenericIdx >= 0) {
           final existing = updated[existingGenericIdx];
-          updated[existingGenericIdx] =
-              existing.copyWith(quantity: existing.quantity + item.quantity);
+          updated[existingGenericIdx] = existing.copyWith(
+            quantity: (existing.quantity + item.quantity).clamp(1, 20),
+          );
         } else {
           updated.add(CartItem(
             drug: match.generic,
@@ -475,10 +581,17 @@ class CartNotifier extends Notifier<CartState> {
         updated.add(item);
       }
     }
+    final updatedUnitSavings = <String, int>{
+      ...state.genericUnitSavings,
+      match.generic.id: match.unitSaving,
+    };
     state = state.copyWith(
       items: updated,
-      accumulatedGenericSavings: state.accumulatedGenericSavings + match.totalSaving,
+      genericUnitSavings: updatedUnitSavings,
+      accumulatedGenericSavings:
+          _recalculateGenericSavings(updated, updatedUnitSavings),
     );
+    _persistCart();
     announceForAccessibility(
       'Заменено на ${match.generic.displayName}. Экономия ${spokenTenge(match.totalSaving)}',
       enabled: ref.read(accessibilityProvider).voiceAnnouncementsEnabled,
@@ -499,6 +612,7 @@ class CartNotifier extends Notifier<CartState> {
       items: items,
       selectedScenario: ScenarioType.cheapest,
     );
+    _persistCart();
   }
 
   /// Загрузить препараты из распознанного рецепта (оригиналы или сразу выгодные аналоги).
@@ -596,7 +710,11 @@ class CartNotifier extends Notifier<CartState> {
   }
 
   /// Восстановить корзину из Deep Link (для опекуна).
-  void importFromDeepLinkPayload(String payload, {ScenarioType? scenario}) {
+  void importFromDeepLinkPayload(
+    String payload, {
+    ScenarioType? scenario,
+    bool persistAfterImport = true,
+  }) {
     final market = ref.read(marketProvider);
     final parsed = <CartItem>[];
     for (final part in payload.split(',')) {
@@ -604,7 +722,7 @@ class CartNotifier extends Notifier<CartState> {
       if (chunks.isEmpty) continue;
       final drug = market.drugById(chunks[0]);
       if (drug == null) continue;
-      final qty = chunks.length > 1 ? (int.tryParse(chunks[1]) ?? 1) : 1;
+      final qty = (chunks.length > 1 ? (int.tryParse(chunks[1]) ?? 1) : 1).clamp(1, 20);
       final rxCode = chunks.length > 2 ? chunks[2] : (drug.isRx ? 'p' : 'n');
       final rxStatus = switch (rxCode) {
         'v' => RxStatus.verified,
@@ -624,6 +742,9 @@ class CartNotifier extends Notifier<CartState> {
         items: parsed,
         selectedScenario: scenario ?? state.selectedScenario,
       );
+      if (persistAfterImport) {
+        _persistCart();
+      }
     }
   }
 }
@@ -839,7 +960,9 @@ class LastCompletedOrderNotifier extends Notifier<CompletedOrder?> {
   @override
   CompletedOrder? build() => null;
 
-  void setOrder(CompletedOrder order) => state = order;
+  void setOrder(CompletedOrder? order) => state = order;
+
+  void clear() => state = null;
 }
 
 final lastCompletedOrderProvider =

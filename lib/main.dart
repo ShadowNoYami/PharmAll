@@ -32,9 +32,12 @@ class PharmallApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) {
         final media = MediaQuery.of(context);
+        final systemScale = media.textScaler.scale(1.0);
+        final effectiveScale =
+            (systemScale * settings.effectiveTextScale).clamp(0.85, 2.0);
         return MediaQuery(
           data: media.copyWith(
-            textScaler: TextScaler.linear(settings.effectiveTextScale),
+            textScaler: TextScaler.linear(effectiveScale),
           ),
           child: child ?? const SizedBox.shrink(),
         );

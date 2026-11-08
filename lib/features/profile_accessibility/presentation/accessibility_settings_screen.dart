@@ -109,8 +109,11 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.35),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       const Text(
                         'Скорость чтения:',
@@ -189,18 +192,51 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
                       runSpacing: 8,
                       children: [
                         for (final voice in tts.availableVoices.take(4))
-                          ChoiceChip(
-                            label: Text(voice.displayTitle),
-                            selected: tts.selectedVoice?.name == voice.name,
-                            onSelected: (_) => ttsNotifier.selectVoice(voice),
-                          ),
+                          tts.selectedVoice?.name == voice.name
+                              ? FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(88, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  onPressed: () => ttsNotifier.selectVoice(voice),
+                                  child: Text(
+                                    voice.displayTitle,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                )
+                              : OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(88, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  onPressed: () => ttsNotifier.selectVoice(voice),
+                                  child: Text(
+                                    voice.displayTitle,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
                       ],
                     ),
                   ],
 
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       const Text(
                         'Интонация и мягкость тембра:',
@@ -273,35 +309,33 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 10),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => notifier.setTextScale(1.0),
-                          child: const Text('Обычный'),
-                        ),
+                      OutlinedButton(
+                        onPressed: () => notifier.setTextScale(1.0),
+                        child: const Text('Обычный'),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => notifier.setTextScale(1.2),
-                          child: const Text('Крупный'),
-                        ),
+                      OutlinedButton(
+                        onPressed: () => notifier.setTextScale(1.2),
+                        child: const Text('Крупный'),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => notifier.setTextScale(1.4),
-                          child: const Text('Максимум'),
-                        ),
+                      OutlinedButton(
+                        onPressed: () => notifier.setTextScale(1.4),
+                        child: const Text('Максимум'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => notifier.setTextScale(2.0),
+                        child: const Text('200%'),
                       ),
                     ],
                   ),
                   Slider(
-                    value: settings.textScale,
+                    value: settings.textScale.clamp(1.0, 2.0),
                     min: 1.0,
-                    max: 1.5,
-                    divisions: 5,
+                    max: 2.0,
+                    divisions: 10,
                     label: '${(settings.textScale * 100).round()}%',
                     onChanged: notifier.setTextScale,
                   ),

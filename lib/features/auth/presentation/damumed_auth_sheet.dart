@@ -119,64 +119,74 @@ class DamumedAccountBanner extends ConsumerWidget {
               horizontal: 12,
               vertical: compact ? 8 : 10,
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: isHc
-                        ? scheme.onSurface
-                        : (profile.isAuthenticated
-                            ? AppTheme.brandSecondary
-                            : AppTheme.rxBadgeColor),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    profile.isAuthenticated
-                        ? Icons.verified_user_rounded
-                        : Icons.badge_rounded,
-                    size: 22,
-                    color: isHc ? scheme.surface : Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        profile.isAuthenticated
-                            ? '${profile.authMethod == AuthMethodType.damumed ? "Damumed ID" : "ИИН (eGov)"}: '
-                                '${profile.patient.name} · ИИН ${IinValidator.format(profile.patient.iin)}'
-                            : 'Вход в аккаунт через Damumed или ИИН',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w900,
-                        ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                final stackBanner =
+                    constraints.maxWidth < 310 || textScale > 1.35;
+                final infoRow = Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: isHc
+                            ? scheme.onSurface
+                            : (profile.isAuthenticated
+                                ? AppTheme.brandSecondary
+                                : AppTheme.rxBadgeColor),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
+                      alignment: Alignment.center,
+                      child: Icon(
                         profile.isAuthenticated
-                            ? '${profile.patient.clinicName} · Активных эл. рецептов: ${prescriptions.length}'
-                            : 'Подключите медицинскую карту Damumed и электронные рецепты по ИИН',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                            ? Icons.verified_user_rounded
+                            : Icons.badge_rounded,
+                        size: 22,
+                        color: isHc ? scheme.surface : Colors.white,
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            profile.isAuthenticated
+                                ? '${profile.authMethod == AuthMethodType.damumed ? "Damumed ID" : "ИИН (eGov)"}: '
+                                    '${profile.patient.name} · ИИН ${IinValidator.format(profile.patient.iin)}'
+                                : 'Вход в аккаунт через Damumed или ИИН',
+                            maxLines: stackBanner ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            profile.isAuthenticated
+                                ? '${profile.patient.clinicName} · Активных эл. рецептов: ${prescriptions.length}'
+                                : 'Подключите медицинскую карту Damumed и электронные рецепты по ИИН',
+                            maxLines: stackBanner ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+                final actionBadge = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: isHc
                         ? scheme.onSurface
@@ -187,14 +197,32 @@ class DamumedAccountBanner extends ConsumerWidget {
                   ),
                   child: Text(
                     profile.isAuthenticated ? 'Damumed / ИИН' : 'Войти',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
                       color: isHc ? scheme.surface : Colors.white,
                     ),
                   ),
-                ),
-              ],
+                );
+                if (stackBanner) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      infoRow,
+                      const SizedBox(height: 8),
+                      actionBadge,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: infoRow),
+                    const SizedBox(width: 8),
+                    actionBadge,
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -393,9 +421,10 @@ class _DamumedAuthSheetState extends ConsumerState<_DamumedAuthSheet> {
       minChildSize: 0.65,
       maxChildSize: 0.96,
       builder: (context, scrollController) {
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
         return SingleChildScrollView(
           controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 30 + bottomInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -445,48 +474,68 @@ class _DamumedAuthSheetState extends ConsumerState<_DamumedAuthSheet> {
               const SizedBox(height: 14),
 
               // Переключатель вкладок: Damumed ID / Вход по ИИН
-              Row(
-                children: [
-                  Expanded(
-                    child: _selectedTab == 0
-                        ? FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                            ),
-                            onPressed: () => setState(() => _selectedTab = 0),
-                            icon: const Icon(Icons.local_hospital_rounded, size: 20),
-                            label: const Text('Через Damumed'),
-                          )
-                        : OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                            ),
-                            onPressed: () => setState(() => _selectedTab = 0),
-                            icon: const Icon(Icons.local_hospital_rounded, size: 20),
-                            label: const Text('Через Damumed'),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final stackTabs = constraints.maxWidth < 340 || textScale > 1.3;
+                  final tab0 = _selectedTab == 0
+                      ? FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
                           ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _selectedTab == 1
-                        ? FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                            ),
-                            onPressed: () => setState(() => _selectedTab = 1),
-                            icon: const Icon(Icons.badge_rounded, size: 20),
-                            label: const Text('По ИИН (12 цифр)'),
-                          )
-                        : OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                            ),
-                            onPressed: () => setState(() => _selectedTab = 1),
-                            icon: const Icon(Icons.badge_rounded, size: 20),
-                            label: const Text('По ИИН (12 цифр)'),
+                          onPressed: () => setState(() => _selectedTab = 0),
+                          icon: const Icon(
+                            Icons.local_hospital_rounded,
+                            size: 20,
                           ),
-                  ),
-                ],
+                          label: const Text('Через Damumed'),
+                        )
+                      : OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                          ),
+                          onPressed: () => setState(() => _selectedTab = 0),
+                          icon: const Icon(
+                            Icons.local_hospital_rounded,
+                            size: 20,
+                          ),
+                          label: const Text('Через Damumed'),
+                        );
+                  final tab1 = _selectedTab == 1
+                      ? FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                          ),
+                          onPressed: () => setState(() => _selectedTab = 1),
+                          icon: const Icon(Icons.badge_rounded, size: 20),
+                          label: const Text('По ИИН (12 цифр)'),
+                        )
+                      : OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                          ),
+                          onPressed: () => setState(() => _selectedTab = 1),
+                          icon: const Icon(Icons.badge_rounded, size: 20),
+                          label: const Text('По ИИН (12 цифр)'),
+                        );
+                  if (stackTabs) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        tab0,
+                        const SizedBox(height: 8),
+                        tab1,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: tab0),
+                      const SizedBox(width: 8),
+                      Expanded(child: tab1),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 14),
 
@@ -505,7 +554,10 @@ class _DamumedAuthSheetState extends ConsumerState<_DamumedAuthSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -527,43 +579,55 @@ class _DamumedAuthSheetState extends ConsumerState<_DamumedAuthSheet> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            const Expanded(
-                              child: Text(
-                                'Быстрый вход через аккаунт поликлиники',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                            const Text(
+                              'Быстрый вход через аккаунт поликлиники',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
-                                controller: _phoneController,
-                                keyboardType: TextInputType.phone,
-                                decoration: const InputDecoration(
-                                  labelText: 'Телефон в Damumed',
-                                  prefixIcon: Icon(Icons.phone_iphone_rounded),
-                                ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final textScale =
+                                MediaQuery.textScalerOf(context).scale(1.0);
+                            final stackPhone =
+                                constraints.maxWidth < 330 || textScale > 1.3;
+                            final phoneField = TextField(
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                labelText: 'Телефон в Damumed',
+                                prefixIcon: Icon(Icons.phone_iphone_rounded),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _smsCodeController,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'SMS-код',
-                                ),
+                            );
+                            final smsField = TextField(
+                              controller: _smsCodeController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'SMS-код',
                               ),
-                            ),
-                          ],
+                            );
+                            if (stackPhone) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  phoneField,
+                                  const SizedBox(height: 8),
+                                  smsField,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(flex: 2, child: phoneField),
+                                const SizedBox(width: 8),
+                                Expanded(child: smsField),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 12),
                         const Text(
@@ -751,25 +815,34 @@ class _DamumedAuthSheetState extends ConsumerState<_DamumedAuthSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        Icon(
-                          profile.isAuthenticated
-                              ? Icons.verified_rounded
-                              : Icons.info_outline_rounded,
-                          color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            profile.isAuthenticated
-                                ? 'Электронная мед. карта подключена (${profile.patient.damumedId})'
-                                : 'Гостевой режим (войдите выше через Damumed или ИИН)',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              profile.isAuthenticated
+                                  ? Icons.verified_rounded
+                                  : Icons.info_outline_rounded,
+                              color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                profile.isAuthenticated
+                                    ? 'Электронная мед. карта подключена (${profile.patient.damumedId})'
+                                    : 'Гостевой режим (войдите выше через Damumed или ИИН)',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         if (profile.isAuthenticated)
                           TextButton(

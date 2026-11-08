@@ -88,6 +88,11 @@ class _MainShellScaffold extends ConsumerWidget {
     final isHc = settings.isHighContrast;
     final scheme = Theme.of(context).colorScheme;
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final navTextScale = textScale.clamp(0.85, 1.3);
+    final navHeight = (78.0 * navTextScale.clamp(1.0, 1.3)).roundToDouble();
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
+
     return Scaffold(
       body: Column(
         children: [
@@ -95,18 +100,24 @@ class _MainShellScaffold extends ConsumerWidget {
           Expanded(child: navigationShell),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: isHc ? scheme.onSurface : scheme.outlineVariant,
-              width: isHc ? 3 : 1,
-            ),
-          ),
-        ),
-        child: NavigationBar(
-          height: 78,
-          selectedIndex: navigationShell.currentIndex,
+      bottomNavigationBar: keyboardOpen
+          ? null
+          : MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(navTextScale),
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: isHc ? scheme.onSurface : scheme.outlineVariant,
+                      width: isHc ? 3 : 1,
+                    ),
+                  ),
+                ),
+                child: NavigationBar(
+                  height: navHeight,
+                  selectedIndex: navigationShell.currentIndex,
           onDestinationSelected: (idx) {
             navigationShell.goBranch(
               idx,
@@ -122,6 +133,7 @@ class _MainShellScaffold extends ConsumerWidget {
                 _ => '/',
               };
               WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!context.mounted) return;
                 final pageAudio = PageVoiceoverBuilder.buildForLocation(ref, loc);
                 ref.read(ttsProvider.notifier).speak(
                       pageAudio.script,
@@ -171,7 +183,8 @@ class _MainShellScaffold extends ConsumerWidget {
             ),
           ],
         ),
-      ),
+              ),
+            ),
     );
   }
 }

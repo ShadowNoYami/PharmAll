@@ -11,10 +11,10 @@ import '../../auth/presentation/damumed_auth_sheet.dart';
 import '../../profile_accessibility/domain/accessibility_settings.dart';
 
 /// Упрощённый режим «3 Кнопки» (для пожилых людей и людей с тремором рук):
-/// Главный экран трансформируется в 3 гигантские карточки во весь экран:
-/// 1. «Найти лекарство» (Голос / Фото рецепта / Текст).
-/// 2. «Повторить прошлый заказ» (в 1 клик).
-/// 3. «Помощь фармацевта / Позвать родственника».
+/// Главный экран трансформируется в 3 крупные карточки без лишних подсказок:
+/// 1. «Найти лекарство».
+/// 2. «Повторить прошлый заказ».
+/// 3. «Помощь фармацевта или близких».
 class ThreeButtonsHomeScreen extends ConsumerWidget {
   const ThreeButtonsHomeScreen({
     super.key,
@@ -33,134 +33,204 @@ class ThreeButtonsHomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: const AccessibilityAppBar(
-        title: 'Pharmall · Простой режим',
+        title: 'Pharmall · 3 Кнопки',
       ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final useScroll = constraints.maxHeight < 680;
+            final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+            final isCompactWidth = constraints.maxWidth < 380;
+            final useScroll = constraints.maxHeight < 540 || textScale > 1.2;
+            final stackHeader = constraints.maxWidth < 340 || textScale > 1.35;
+
             final cards = [
-              // КНОПКА 1: «Найти лекарство» (Голос / Фото рецепта / Текст)
+              // КНОПКА 1: «Найти лекарство»
               _GiantActionCard(
                 number: '1',
                 title: 'Найти лекарство',
-                subtitle:
-                    'Сказать голосом, сфотографировать рецепт врача или ввести текст',
-                icon: Icons.mic_rounded,
+                icon: Icons.search_rounded,
                 accentColor: const Color(0xFF005A4E),
                 highContrast: settings.isHighContrast,
+                compact: isCompactWidth,
                 onTap: () => _showFindMedicineModal(context),
               ),
-              // КНОПКА 2: «Повторить прошлый заказ» (в 1 клик)
+              // КНОПКА 2: «Повторить прошлый заказ»
               _GiantActionCard(
                 number: '2',
                 title: 'Повторить прошлый заказ',
-                subtitle:
-                    'В 1 клик соберём ваши регулярные таблетки по лучшей цене дня',
                 icon: Icons.replay_circle_filled_rounded,
                 accentColor: const Color(0xFF0B6E99),
                 highContrast: settings.isHighContrast,
+                compact: isCompactWidth,
                 onTap: () => _repeatLastOrder(context, ref, historyAsync.value),
               ),
-              // КНОПКА 3: «Помощь фармацевта / Позвать родственника»
+              // КНОПКА 3: «Помощь фармацевта или близких»
               _GiantActionCard(
                 number: '3',
-                title: 'Помощь фармацевта /\nПозвать родственника',
-                subtitle:
-                    'Отправить корзину дочери (${profile.caregiver.name}) или позвонить дежурному провизору',
+                title: 'Помощь фармацевта или близких',
                 icon: Icons.support_agent_rounded,
                 accentColor: const Color(0xFF7B2CBF),
                 highContrast: settings.isHighContrast,
+                compact: isCompactWidth,
                 onTap: () => _showHelpOrCaregiverModal(context, ref, profile),
               ),
             ];
 
             final header = Semantics(
               container: true,
-              label: 'Здравствуйте, ${profile.patient.name}. '
-                  'На экране три крупные кнопки. Выберите нужное действие.',
+              label: 'Здравствуйте, ${profile.patient.name}. Выберите нужное действие.',
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isCompactWidth ? 12 : 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: Theme.of(context).colorScheme.outline,
                     width: settings.isHighContrast ? 3 : 1.5,
                   ),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.waving_hand_rounded, size: 28),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => showDamumedAuthSheet(context),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Здравствуйте, ${profile.patient.name}!',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
+                child: stackHeader
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => showDamumedAuthSheet(context),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  profile.isAuthenticated
+                                      ? Icons.verified_user_rounded
+                                      : Icons.account_circle_rounded,
+                                  size: 24,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    profile.patient.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: isCompactWidth ? 15 : 16,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              profile.isAuthenticated
-                                  ? '✓ Damumed / ИИН подключён (${profile.patient.clinicName})'
-                                  : 'Нажмите, чтобы войти через Damumed или ИИН →',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
+                          ),
+                          if (cart.items.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(44, 42),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                              ),
+                              onPressed: () => context.go('/cart'),
+                              icon: const Icon(Icons.shopping_bag_rounded, size: 18),
+                              label: Text(
+                                'Корзина (${cart.totalPacks})',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                             ),
                           ],
-                        ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => showDamumedAuthSheet(context),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    profile.isAuthenticated
+                                        ? Icons.verified_user_rounded
+                                        : Icons.account_circle_rounded,
+                                    size: 24,
+                                    color: Theme.of(context).colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      profile.patient.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: isCompactWidth ? 15 : 16,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (cart.items.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(44, 42),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                              ),
+                              onPressed: () => context.go('/cart'),
+                              icon: const Icon(Icons.shopping_bag_rounded, size: 18),
+                              label: Text(
+                                'Корзина (${cart.totalPacks})',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    if (cart.items.isNotEmpty)
-                      FilledButton.icon(
-                        onPressed: () => context.go('/cart'),
-                        icon: const Icon(Icons.shopping_bag_rounded),
-                        label: Text('Корзина (${cart.totalPacks})'),
-                      ),
-                  ],
-                ),
               ),
             );
 
             if (useScroll) {
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                 children: [
                   header,
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   for (final card in cards) ...[
                     ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 132),
+                      constraints: const BoxConstraints(minHeight: 112),
                       child: card,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                   ],
                 ],
               );
             }
 
             return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   header,
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Expanded(child: cards[0]),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Expanded(child: cards[1]),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   Expanded(child: cards[2]),
                 ],
               ),
@@ -176,53 +246,53 @@ class ThreeButtonsHomeScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Как вам удобнее найти лекарство?',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              'Найти лекарство',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
               onPressed: () {
                 Navigator.of(ctx).pop();
                 onOpenSearchWithMode(openVoice: true, openOcr: false);
               },
-              icon: const Icon(Icons.mic_rounded, size: 32),
+              icon: const Icon(Icons.mic_rounded, size: 28),
               label: const Text(
-                'Сказать голосом (микрофон)',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                'Сказать голосом',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
               onPressed: () {
                 Navigator.of(ctx).pop();
                 onOpenSearchWithMode(openVoice: false, openOcr: true);
               },
-              icon: const Icon(Icons.document_scanner_rounded, size: 32),
+              icon: const Icon(Icons.document_scanner_rounded, size: 28),
               label: const Text(
-                'Сфотографировать рецепт или коробку',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                'Сфотографировать рецепт',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
               onPressed: () {
                 Navigator.of(ctx).pop();
                 onOpenSearchWithMode(openVoice: false, openOcr: false);
               },
-              icon: const Icon(Icons.keyboard_alt_outlined, size: 30),
+              icon: const Icon(Icons.keyboard_alt_outlined, size: 26),
               label: const Text(
-                'Набрать название крупными буквами',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                'Ввести название текстом',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
             ),
           ],
@@ -263,7 +333,7 @@ class ThreeButtonsHomeScreen extends ConsumerWidget {
       SnackBar(
         duration: const Duration(seconds: 4),
         content: Text(
-          'Прошлый заказ №${pastOrder.id} ($names) загружен в Умную корзину!',
+          'Прошлый заказ №${pastOrder.id} ($names) загружен в корзину!',
         ),
       ),
     );
@@ -281,58 +351,51 @@ class ThreeButtonsHomeScreen extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Помощь близких и фармацевта',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              'Помощь фармацевта или близких',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Ваш связанный опекун: ${profile.caregiver.title}, тел. ${profile.caregiver.phone}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
               onPressed: () {
                 ref.read(caregiverRequestProvider.notifier).createFromCurrentCart();
                 Navigator.of(ctx).pop();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      'Корзина на сумму ${formatTenge(pricing.total)} отправлена опекуну '
-                      '${profile.caregiver.name}! Переключаем на экран проверки опекуна.',
+                      'Корзина на сумму ${formatTenge(pricing.total)} отправлена близкому '
+                      '(${profile.caregiver.name}).',
                     ),
                   ),
                 );
                 ref.read(accessibilityProvider.notifier).setRole(UserRole.caregiver);
                 context.go('/caregiver');
               },
-              icon: const Icon(Icons.send_to_mobile_rounded, size: 30),
+              icon: const Icon(Icons.send_to_mobile_rounded, size: 26),
               label: Text(
-                'Отправить корзину родственнику (${profile.caregiver.name})',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                'Отправить близким (${profile.caregiver.name})',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(64)),
               onPressed: () {
                 Navigator.of(ctx).pop();
                 showDialog<void>(
                   context: context,
                   builder: (dCtx) => AlertDialog(
-                    title: const Text('Связь с дежурным фармацевтом'),
+                    title: const Text('Звонок фармацевту'),
                     content: const Text(
-                      'Дежурный провизор Pharmall (г. Алматы) получил ваш запрос и перезвонит '
-                      'в течение 1 минуты. Он поможет разобрать почерк врача в рецепте '
-                      'и соберёт заказ по телефону.\n\n'
-                      'Для слабослышащих клиентов доступен текстовый видеочат с сурдопереводом.',
+                      'Дежурный провизор Pharmall перезвонит вам в течение 1 минуты '
+                      'и поможет собрать заказ по телефону.',
                     ),
                     actions: [
                       FilledButton(
@@ -343,10 +406,10 @@ class ThreeButtonsHomeScreen extends ConsumerWidget {
                   ),
                 );
               },
-              icon: const Icon(Icons.phone_in_talk_rounded, size: 30),
+              icon: const Icon(Icons.phone_in_talk_rounded, size: 26),
               label: const Text(
-                'Бесплатный звонок дежурному фармацевту',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                'Позвонить фармацевту',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
             ),
           ],
@@ -360,19 +423,19 @@ class _GiantActionCard extends StatelessWidget {
   const _GiantActionCard({
     required this.number,
     required this.title,
-    required this.subtitle,
     required this.icon,
     required this.accentColor,
     required this.highContrast,
+    required this.compact,
     required this.onTap,
   });
 
   final String number;
   final String title;
-  final String subtitle;
   final IconData icon;
   final Color accentColor;
   final bool highContrast;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -383,7 +446,7 @@ class _GiantActionCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Кнопка $number. $title. $subtitle',
+      label: 'Кнопка $number. $title',
       excludeSemantics: true,
       child: Material(
         color: bg,
@@ -398,12 +461,15 @@ class _GiantActionCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(22),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 16 : 20,
+              vertical: compact ? 12 : 16,
+            ),
             child: Row(
               children: [
                 Container(
-                  width: 68,
-                  height: 68,
+                  width: compact ? 58 : 66,
+                  height: compact ? 58 : 66,
                   decoration: BoxDecoration(
                     color: highContrast
                         ? scheme.onSurface
@@ -413,45 +479,41 @@ class _GiantActionCard extends StatelessWidget {
                   alignment: Alignment.center,
                   child: Icon(
                     icon,
-                    size: 38,
+                    size: compact ? 32 : 36,
                     color: highContrast ? scheme.surface : Colors.white,
                   ),
                 ),
-                const SizedBox(width: 16),
+                SizedBox(width: compact ? 14 : 16),
                 Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$number. $title',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: fg,
-                          height: 1.15,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: fg.withValues(alpha: 0.92),
-                          height: 1.25,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 18 : 22,
+                      fontWeight: FontWeight.w900,
+                      color: fg,
+                      height: 1.2,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Icon(Icons.arrow_forward_ios_rounded, color: fg, size: 26),
+                const SizedBox(width: 10),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: highContrast
+                        ? scheme.onSurface.withValues(alpha: 0.12)
+                        : Colors.white.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    color: fg,
+                    size: 22,
+                  ),
+                ),
               ],
             ),
           ),

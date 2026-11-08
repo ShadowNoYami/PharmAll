@@ -207,6 +207,7 @@ class TtsState {
 class TtsNotifier extends Notifier<TtsState> {
   FlutterTts? _tts;
   bool _engineReady = false;
+  bool _isInternalStop = false;
   Timer? _fallbackProgressTimer;
   List<String> _words = const [];
   int _wordIndex = 0;
@@ -257,6 +258,7 @@ class TtsNotifier extends Notifier<TtsState> {
       });
 
       tts.setCancelHandler(() {
+        if (_isInternalStop) return;
         _fallbackProgressTimer?.cancel();
         state = state.copyWith(
           isSpeaking: false,
@@ -423,9 +425,13 @@ class TtsNotifier extends Notifier<TtsState> {
 
     final currentGen = ++_speakGeneration;
     _fallbackProgressTimer?.cancel();
+    _isInternalStop = true;
     try {
       await _tts?.stop();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _isInternalStop = false;
+    }
 
     if (currentGen != _speakGeneration) return;
 
@@ -516,13 +522,19 @@ class TtsNotifier extends Notifier<TtsState> {
 
   Future<void> resume() async {
     if (!state.isPaused) return;
+    if (_wordIndex >= _words.length) {
+      _wordIndex = 0;
+    }
     final remaining = _words.skip(_wordIndex).join(' ');
+    if (remaining.isEmpty) {
+      await stop();
+      return;
+    }
     state = state.copyWith(isSpeaking: true, isPaused: false);
+    _startFallbackTicker();
     try {
-      if (remaining.isNotEmpty) {
-        await _tts?.setSpeechRate(state.effectiveEngineRate);
-        await _tts?.speak(remaining);
-      }
+      await _tts?.setSpeechRate(state.effectiveEngineRate);
+      await _tts?.speak(remaining);
     } catch (_) {}
   }
 

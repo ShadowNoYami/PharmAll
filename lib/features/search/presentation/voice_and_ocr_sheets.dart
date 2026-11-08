@@ -66,6 +66,8 @@ class _VoiceSearchSheetState extends ConsumerState<_VoiceSearchSheet>
   }
 
   Future<void> _initAndStartListening() async {
+    // Останавливаем активную озвучку (TTS), чтобы микрофон не записывал голос самого приложения
+    await ref.read(ttsProvider.notifier).stop();
     bool available = false;
     try {
       available = await _speech
@@ -114,6 +116,8 @@ class _VoiceSearchSheetState extends ConsumerState<_VoiceSearchSheet>
   }
 
   Future<void> _startHardwareListening() async {
+    await ref.read(ttsProvider.notifier).stop();
+    if (!mounted) return;
     setState(() {
       _isListening = true;
       _statusMessage = 'Слушаю вас... Говорите в микрофон';
@@ -243,9 +247,10 @@ class _VoiceSearchSheetState extends ConsumerState<_VoiceSearchSheet>
       minChildSize: 0.55,
       maxChildSize: 0.94,
       builder: (context, scrollController) {
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
         return SingleChildScrollView(
           controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 28 + bottomInset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,7 +269,18 @@ class _VoiceSearchSheetState extends ConsumerState<_VoiceSearchSheet>
                   if (intent != null)
                     IconButton(
                       tooltip: 'Озвучить найденный ответ',
-                      onPressed: () {
+                      onPressed: () async {
+                        if (_isListening) {
+                          try {
+                            await _speech.stop();
+                          } catch (_) {}
+                          if (mounted) {
+                            setState(() {
+                              _isListening = false;
+                              _soundLevel = 0.0;
+                            });
+                          }
+                        }
                         ref.read(ttsProvider.notifier).speak(
                               intent.spokenResponse,
                               title: 'Голосовой помощник',
@@ -403,10 +419,23 @@ class _VoiceSearchSheetState extends ConsumerState<_VoiceSearchSheet>
                 _VoiceIntentSummaryCard(
                   intent: intent,
                   highContrast: isHc,
-                  onSpeakResponse: () => ref.read(ttsProvider.notifier).speak(
-                        intent.spokenResponse,
-                        title: 'Голосовой ответ',
-                      ),
+                  onSpeakResponse: () async {
+                    if (_isListening) {
+                      try {
+                        await _speech.stop();
+                      } catch (_) {}
+                      if (mounted) {
+                        setState(() {
+                          _isListening = false;
+                          _soundLevel = 0.0;
+                        });
+                      }
+                    }
+                    ref.read(ttsProvider.notifier).speak(
+                          intent.spokenResponse,
+                          title: 'Голосовой ответ',
+                        );
+                  },
                   onAddSingleDrug: (drug, qty) {
                     ref.read(cartProvider.notifier).addDrug(drug, quantity: qty);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -603,16 +632,18 @@ class _VoiceIntentSummaryCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                    color: highContrast ? scheme.onSurface : AppTheme.brandPrimary,
-                  ),
+              Text(
+                badgeText,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: highContrast ? scheme.onSurface : AppTheme.brandPrimary,
                 ),
               ),
               TextButton.icon(
@@ -927,9 +958,10 @@ class _OcrScannerSheetState extends ConsumerState<_OcrScannerSheet>
       minChildSize: 0.60,
       maxChildSize: 0.96,
       builder: (context, scrollController) {
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
         return SingleChildScrollView(
           controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 28 + bottomInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -966,62 +998,113 @@ class _OcrScannerSheetState extends ConsumerState<_OcrScannerSheet>
               const SizedBox(height: 12),
 
               // Переключатель режимов сканирования
-              Row(
-                children: [
-                  Expanded(
-                    child: _ModeTabButton(
-                      title: 'Бумажный рецепт',
-                      selected: _mode == OcrScanMode.paperPrescription,
-                      onTap: () => _setMode(OcrScanMode.paperPrescription),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _ModeTabButton(
-                      title: 'Упаковка таблеток',
-                      selected: _mode == OcrScanMode.medicineBox,
-                      onTap: () => _setMode(OcrScanMode.medicineBox),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _ModeTabButton(
-                      title: 'DataMatrix РК',
-                      selected: _mode == OcrScanMode.dataMatrixCode,
-                      onTap: () => _setMode(OcrScanMode.dataMatrixCode),
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final useColumn = constraints.maxWidth < 360 || textScale > 1.25;
+                  if (useColumn) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _ModeTabButton(
+                          title: 'Бумажный рецепт',
+                          selected: _mode == OcrScanMode.paperPrescription,
+                          onTap: () => _setMode(OcrScanMode.paperPrescription),
+                        ),
+                        const SizedBox(height: 6),
+                        _ModeTabButton(
+                          title: 'Упаковка таблеток',
+                          selected: _mode == OcrScanMode.medicineBox,
+                          onTap: () => _setMode(OcrScanMode.medicineBox),
+                        ),
+                        const SizedBox(height: 6),
+                        _ModeTabButton(
+                          title: 'DataMatrix РК',
+                          selected: _mode == OcrScanMode.dataMatrixCode,
+                          onTap: () => _setMode(OcrScanMode.dataMatrixCode),
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: _ModeTabButton(
+                          title: 'Бумажный рецепт',
+                          selected: _mode == OcrScanMode.paperPrescription,
+                          onTap: () => _setMode(OcrScanMode.paperPrescription),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ModeTabButton(
+                          title: 'Упаковка таблеток',
+                          selected: _mode == OcrScanMode.medicineBox,
+                          onTap: () => _setMode(OcrScanMode.medicineBox),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ModeTabButton(
+                          title: 'DataMatrix РК',
+                          selected: _mode == OcrScanMode.dataMatrixCode,
+                          onTap: () => _setMode(OcrScanMode.dataMatrixCode),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 12),
 
               // Кнопки реальной камеры и загрузки фотографии
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(54),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final stackCamera =
+                      constraints.maxWidth < 340 || textScale > 1.35;
+                  final cameraBtn = FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      onPressed: () => _pickImage(ImageSource.camera),
-                      icon: const Icon(Icons.photo_camera_rounded, size: 22),
-                      label: const Text('Снять камерой'),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(54),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    onPressed: () => _pickImage(ImageSource.camera),
+                    icon: const Icon(Icons.photo_camera_rounded, size: 22),
+                    label: const Text('Снять камерой'),
+                  );
+                  final galleryBtn = OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(54),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      onPressed: () => _pickImage(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library_rounded, size: 22),
-                      label: const Text('Загрузить фото'),
                     ),
-                  ),
-                ],
+                    onPressed: () => _pickImage(ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_rounded, size: 22),
+                    label: const Text('Загрузить фото'),
+                  );
+                  if (stackCamera) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        cameraBtn,
+                        const SizedBox(height: 8),
+                        galleryBtn,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: cameraBtn),
+                      const SizedBox(width: 10),
+                      Expanded(child: galleryBtn),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 12),
 
@@ -1250,13 +1333,15 @@ class _OcrScannerSheetState extends ConsumerState<_OcrScannerSheet>
                     ),
                   )
                 else ...[
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Распознано препаратов: ${scan.recognizedLines.length}',
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                        ),
+                      Text(
+                        'Распознано препаратов: ${scan.recognizedLines.length}',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
                       ),
                       TextButton.icon(
                         onPressed: () {
@@ -1399,8 +1484,11 @@ class _OcrScannerSheetState extends ConsumerState<_OcrScannerSheet>
                                   ),
                                 ],
                                 const SizedBox(height: 8),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
                                   children: [
                                     const Text(
                                       'Количество:',
@@ -1409,35 +1497,51 @@ class _OcrScannerSheetState extends ConsumerState<_OcrScannerSheet>
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    IconButton.outlined(
-                                      style: IconButton.styleFrom(
-                                        minimumSize: const Size(36, 36),
-                                        padding: EdgeInsets.zero,
-                                      ),
-                                      onPressed: qty > 1
-                                          ? () => setState(() => _quantities[drugId] = qty - 1)
-                                          : null,
-                                      icon: const Icon(Icons.remove_rounded, size: 18),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                                      child: Text(
-                                        '$qty уп.',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w900,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton.outlined(
+                                          style: IconButton.styleFrom(
+                                            minimumSize: const Size(36, 36),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          onPressed: qty > 1
+                                              ? () => setState(
+                                                    () => _quantities[drugId] = qty - 1,
+                                                  )
+                                              : null,
+                                          icon: const Icon(
+                                            Icons.remove_rounded,
+                                            size: 18,
+                                          ),
                                         ),
-                                      ),
-                                    ),
-                                    IconButton.outlined(
-                                      style: IconButton.styleFrom(
-                                        minimumSize: const Size(36, 36),
-                                        padding: EdgeInsets.zero,
-                                      ),
-                                      onPressed: () =>
-                                          setState(() => _quantities[drugId] = qty + 1),
-                                      icon: const Icon(Icons.add_rounded, size: 18),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          child: Text(
+                                            '$qty уп.',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton.outlined(
+                                          style: IconButton.styleFrom(
+                                            minimumSize: const Size(36, 36),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          onPressed: () => setState(
+                                            () => _quantities[drugId] =
+                                                (qty + 1).clamp(1, 20),
+                                          ),
+                                          icon: const Icon(
+                                            Icons.add_rounded,
+                                            size: 18,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),

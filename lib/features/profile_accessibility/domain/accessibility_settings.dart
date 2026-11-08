@@ -98,7 +98,7 @@ class AccessibilitySettings {
   final InterfaceMode mode;
   final HighContrastPalette palette;
 
-  /// Пользовательский множитель текста (1.0 .. 1.6).
+  /// Пользовательский множитель текста (1.0 .. 2.0).
   /// В режиме слабовидящих автоматически применяется не ниже 1.28.
   final double textScale;
 

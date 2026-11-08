@@ -109,37 +109,39 @@ class DrugDetailScreen extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                drug.displayName,
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.15,
-                                ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                        final stackSpeakBtn =
+                            constraints.maxWidth < 330 || textScale > 1.3;
+                        final titleCol = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              drug.displayName,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w900,
+                                height: 1.15,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Действующее вещество: ${drug.inn} · ${drug.packSize} шт.',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Действующее вещество: ${drug.inn} · ${drug.packSize} шт.',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
+                            ),
+                          ],
+                        );
+                        final speakBtn = FilledButton.tonalIcon(
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             backgroundColor: isSpeakingFull
                                 ? (isHc ? scheme.onSurface : AppTheme.brandPrimary)
                                 : null,
@@ -160,8 +162,26 @@ class DrugDetailScreen extends ConsumerWidget {
                             size: 22,
                           ),
                           label: Text(isSpeakingFull ? 'Стоп' : 'Озвучить'),
-                        ),
-                      ],
+                        );
+                        if (stackSpeakBtn) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              titleCol,
+                              const SizedBox(height: 10),
+                              speakBtn,
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: titleCol),
+                            const SizedBox(width: 8),
+                            speakBtn,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 10),
                     Container(
@@ -447,19 +467,56 @@ class DrugDetailScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    title: Text(
-                      '${sibling.displayName} (${sibling.country})',
-                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
                     ),
-                    subtitle: Text(
-                      '${sibling.manufacturer} · от ${formatTenge(market.minPrice(sibling.id) ?? 0)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    trailing: OutlinedButton(
-                      onPressed: () => context.go('/drug/${sibling.id}'),
-                      child: const Text('Посмотреть'),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScale =
+                            MediaQuery.textScalerOf(context).scale(1.0);
+                        final stackSibling =
+                            constraints.maxWidth < 340 || textScale > 1.3;
+                        final infoCol = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${sibling.displayName} (${sibling.country})',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${sibling.manufacturer} · от ${formatTenge(market.minPrice(sibling.id) ?? 0)}',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        );
+                        final viewBtn = OutlinedButton(
+                          onPressed: () => context.go('/drug/${sibling.id}'),
+                          child: const Text('Посмотреть'),
+                        );
+                        if (stackSibling) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              infoCol,
+                              const SizedBox(height: 8),
+                              viewBtn,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: infoCol),
+                            const SizedBox(width: 8),
+                            viewBtn,
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -493,40 +550,45 @@ class DrugDetailScreen extends ConsumerWidget {
                     child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${pharmacy.name} · ${pharmacy.address}',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w900,
-                                    ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final textScale =
+                                MediaQuery.textScalerOf(context).scale(1.0);
+                            final stackOffer =
+                                constraints.maxWidth < 310 || textScale > 1.35;
+                            final pharmacyCol = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${pharmacy.name} · ${pharmacy.address}',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '📍 ${formatDistance(distKm)} от вас · 🕒 ${pharmacy.workingHours}',
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '📍 ${formatDistance(distKm)} от вас · 🕒 ${pharmacy.workingHours}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
+                                ),
+                              ],
+                            );
+                            final priceCol = Column(
+                              crossAxisAlignment: stackOffer
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.end,
                               children: [
                                 Text(
                                   formatTenge(offer.price),
                                   style: TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w900,
-                                    color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
+                                    color: isHc
+                                        ? scheme.onSurface
+                                        : AppTheme.brandPrimary,
                                   ),
                                 ),
                                 Text(
@@ -544,8 +606,25 @@ class DrugDetailScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ],
-                            ),
-                          ],
+                            );
+                            if (stackOffer) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  pharmacyCol,
+                                  const SizedBox(height: 8),
+                                  priceCol,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: pharmacyCol),
+                                const SizedBox(width: 12),
+                                priceCol,
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -572,43 +651,25 @@ class DrugDetailScreen extends ConsumerWidget {
       ),
 
       // Закреплённая нижняя панель с ценой и крупной кнопкой добавления в корзину
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          border: Border(
-            top: BorderSide(
-              color: isHc ? scheme.onSurface : Theme.of(context).dividerColor,
-              width: isHc ? 3 : 1.5,
-            ),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Лучшая цена:',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    minPrice != null ? 'от ${formatTenge(minPrice)}' : 'Нет в наличии',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
-                    ),
-                  ),
-                ],
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border(
+              top: BorderSide(
+                color: isHc ? scheme.onSurface : Theme.of(context).dividerColor,
+                width: isHc ? 3 : 1.5,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: inCartItem == null
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+              final stackBottomBar =
+                  constraints.maxWidth < 360 || textScale > 1.25;
+              final actionButton = inCartItem == null
                   ? FilledButton.icon(
                       onPressed: minPrice == null
                           ? null
@@ -616,7 +677,9 @@ class DrugDetailScreen extends ConsumerWidget {
                               ref.read(cartProvider.notifier).addDrug(drug);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('${drug.displayName} добавлен в корзину'),
+                                  content: Text(
+                                    '${drug.displayName} добавлен в корзину',
+                                  ),
                                   action: SnackBarAction(
                                     label: 'В корзину',
                                     onPressed: () => context.go('/cart'),
@@ -625,15 +688,94 @@ class DrugDetailScreen extends ConsumerWidget {
                               );
                             },
                       icon: const Icon(Icons.add_shopping_cart_rounded),
-                      label: const Text('Взять в корзину'),
+                      label: const Text(
+                        'Взять в корзину',
+                        textAlign: TextAlign.center,
+                      ),
                     )
                   : FilledButton.icon(
                       onPressed: () => context.go('/cart'),
                       icon: const Icon(Icons.shopping_cart_checkout_rounded),
-                      label: Text('В корзине (${inCartItem.quantity} шт.) → Оформить'),
+                      label: Text(
+                        'В корзине (${inCartItem.quantity} шт.) → Оформить',
+                        textAlign: TextAlign.center,
+                      ),
+                    );
+
+              if (stackBottomBar) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 2,
+                      children: [
+                        const Text(
+                          'Лучшая цена:',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          minPrice != null
+                              ? 'от ${formatTenge(minPrice)}'
+                              : 'Нет в наличии',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color:
+                                isHc ? scheme.onSurface : AppTheme.brandPrimary,
+                          ),
+                        ),
+                      ],
                     ),
-            ),
-          ],
+                    const SizedBox(height: 8),
+                    actionButton,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Лучшая цена:',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          minPrice != null
+                              ? 'от ${formatTenge(minPrice)}'
+                              : 'Нет в наличии',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            color:
+                                isHc ? scheme.onSurface : AppTheme.brandPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: actionButton,
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -674,12 +816,14 @@ class _DetailPill extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: fg),
           const SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: fg,
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: fg,
+              ),
             ),
           ),
         ],
@@ -827,20 +971,42 @@ class _TimeOfDayVisualizer extends StatelessWidget {
       );
     }
 
-    return Row(
-      children: [
-        for (var i = 0; i < slots.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: _TimeSlotBox(
-              label: slots[i].$2,
-              icon: slots[i].$3,
-              active: activeSlots.contains(slots[i].$1),
-              highContrast: highContrast,
-            ),
-          ),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final useColumn = constraints.maxWidth < 310 || textScale > 1.35;
+        if (useColumn) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < slots.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _TimeSlotBox(
+                  label: slots[i].$2,
+                  icon: slots[i].$3,
+                  active: activeSlots.contains(slots[i].$1),
+                  highContrast: highContrast,
+                ),
+              ],
+            ],
+          );
+        }
+        return Row(
+          children: [
+            for (var i = 0; i < slots.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _TimeSlotBox(
+                  label: slots[i].$2,
+                  icon: slots[i].$3,
+                  active: activeSlots.contains(slots[i].$1),
+                  highContrast: highContrast,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

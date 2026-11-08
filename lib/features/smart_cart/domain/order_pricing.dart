@@ -19,17 +19,19 @@ class OrderPricing {
     SmartCartScenario scenario, {
     required int genericSavings,
     required bool carePlusActive,
-  }) =>
-      OrderPricing(
-        drugsTotal: scenario.drugsTotal,
-        marketAverageTotal: scenario.marketAverageTotal,
-        genericSavings: genericSavings,
-        serviceFee: carePlusActive ? 0 : AppConstants.serviceFee,
-        deliveryFee: scenario.deliveryTotal,
-        reservedTotal: scenario.reservedTotal,
-        carePlusActive: carePlusActive,
-        pharmacyCount: scenario.pharmacyCount,
-      );
+  }) {
+    final hasDrugs = scenario.isAvailable && scenario.drugsTotal > 0;
+    return OrderPricing(
+      drugsTotal: scenario.drugsTotal,
+      marketAverageTotal: scenario.marketAverageTotal,
+      genericSavings: genericSavings,
+      serviceFee: (!hasDrugs || carePlusActive) ? 0 : AppConstants.serviceFee,
+      deliveryFee: scenario.deliveryTotal,
+      reservedTotal: scenario.reservedTotal,
+      carePlusActive: carePlusActive,
+      pharmacyCount: scenario.pharmacyCount,
+    );
+  }
 
   /// Стоимость лекарств по выбранному сценарию.
   final int drugsTotal;

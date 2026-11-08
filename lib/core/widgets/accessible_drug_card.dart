@@ -94,67 +94,90 @@ class AccessibleDrugCard extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
 
-                    // 2. Крупное название и цена в одной строке для быстрого чтения
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
+                    // 2. Крупное название и цена (адаптивно переносятся при крупном шрифте / узком экране)
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                        final stackPrice =
+                            constraints.maxWidth < 310 || textScale > 1.35;
+                        final titleBlock = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              drug.displayName,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${drug.inn} · ${drug.packSize} шт. (${drug.country})',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: isHc
+                                    ? scheme.onSurface
+                                    : scheme.onSurface.withValues(alpha: 0.72),
+                              ),
+                            ),
+                          ],
+                        );
+                        final priceBlock = minPrice != null
+                            ? Column(
+                                crossAxisAlignment: stackPrice
+                                    ? CrossAxisAlignment.start
+                                    : CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'от ${formatTenge(minPrice)}',
+                                    style: TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w900,
+                                      color: isHc
+                                          ? scheme.onSurface
+                                          : AppTheme.brandPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    'в $pharmaciesCount аптеках',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: isHc
+                                          ? scheme.onSurface
+                                          : scheme.onSurface.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : const Text(
+                                'Нет в наличии',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              );
+                        if (stackPrice) {
+                          return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                drug.displayName,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.15,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${drug.inn} · ${drug.packSize} шт. (${drug.country})',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: isHc
-                                      ? scheme.onSurface
-                                      : scheme.onSurface.withValues(alpha: 0.72),
-                                ),
-                              ),
+                              titleBlock,
+                              const SizedBox(height: 8),
+                              priceBlock,
                             ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        if (minPrice != null)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                'от ${formatTenge(minPrice)}',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  color: isHc ? scheme.onSurface : AppTheme.brandPrimary,
-                                ),
-                              ),
-                              Text(
-                                'в $pharmaciesCount аптеках',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: isHc
-                                      ? scheme.onSurface
-                                      : scheme.onSurface.withValues(alpha: 0.7),
-                                ),
-                              ),
-                            ],
-                          )
-                        else
-                          const Text(
-                            'Нет в наличии',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                          ),
-                      ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: titleBlock),
+                            const SizedBox(width: 12),
+                            priceBlock,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 12),
 
@@ -246,10 +269,14 @@ class AccessibleDrugCard extends ConsumerWidget {
             const SizedBox(height: 14),
 
             // 5. Крупные и понятные кнопки действий (Озвучить + О лекарстве + В корзину)
-            Row(
-              children: [
-                // Кнопка быстрой озвучки карточки препарата
-                Semantics(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                final stackActions = constraints.maxWidth < 440 ||
+                    textScale > 1.2 ||
+                    inCartItem != null;
+
+                final speakBtn = Semantics(
                   button: true,
                   label: isSpeakingThisCard
                       ? 'Остановить озвучку ${drug.displayName}'
@@ -283,10 +310,9 @@ class AccessibleDrugCard extends ConsumerWidget {
                       size: 22,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                // Кнопка подробного описания («О лекарстве»)
-                Semantics(
+                );
+
+                final detailsBtn = Semantics(
                   button: true,
                   label:
                       'Подробно о лекарстве ${drug.displayName}: что делает, для чего, когда принимать и цены',
@@ -300,35 +326,59 @@ class AccessibleDrugCard extends ConsumerWidget {
                     icon: const Icon(Icons.menu_book_rounded, size: 20),
                     label: const Text('О лекарстве'),
                   ),
-                ),
-                SizedBox(width: settings.tremorFilterEnabled ? 12 : 8),
-                // Кнопка «В корзину» или удобный счётчик «− 1 шт. +»
-                Expanded(
-                  child: inCartItem == null
-                      ? Semantics(
-                          button: true,
-                          label:
-                              'Взять ${drug.displayName} в корзину за ${minPrice != null ? spokenTenge(minPrice) : ""}',
-                          excludeSemantics: true,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              minimumSize: Size.fromHeight(minBtnHeight),
-                            ),
-                            onPressed: minPrice == null
-                                ? null
-                                : () => ref.read(cartProvider.notifier).addDrug(drug),
-                            icon: const Icon(Icons.add_shopping_cart_rounded),
-                            label: const Text('В корзину'),
+                );
+
+                final cartAction = inCartItem == null
+                    ? Semantics(
+                        button: true,
+                        label:
+                            'Взять ${drug.displayName} в корзину за ${minPrice != null ? spokenTenge(minPrice) : ""}',
+                        excludeSemantics: true,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: Size.fromHeight(minBtnHeight),
                           ),
-                        )
-                      : _InCartQuantityControls(
-                          drug: drug,
-                          quantity: inCartItem.quantity,
-                          minHeight: minBtnHeight,
-                          highContrast: isHc,
+                          onPressed: minPrice == null
+                              ? null
+                              : () => ref.read(cartProvider.notifier).addDrug(drug),
+                          icon: const Icon(Icons.add_shopping_cart_rounded),
+                          label: const Text('В корзину'),
                         ),
-                ),
-              ],
+                      )
+                    : _InCartQuantityControls(
+                        drug: drug,
+                        quantity: inCartItem.quantity,
+                        minHeight: minBtnHeight,
+                        highContrast: isHc,
+                      );
+
+                if (stackActions) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          speakBtn,
+                          const SizedBox(width: 8),
+                          Expanded(child: detailsBtn),
+                        ],
+                      ),
+                      SizedBox(height: settings.tremorFilterEnabled ? 12 : 8),
+                      cartAction,
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    speakBtn,
+                    const SizedBox(width: 8),
+                    detailsBtn,
+                    SizedBox(width: settings.tremorFilterEnabled ? 12 : 8),
+                    Expanded(child: cartAction),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -354,7 +404,8 @@ class _InCartQuantityControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      height: minHeight,
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
       decoration: BoxDecoration(
         color: highContrast ? scheme.surface : AppTheme.brandPrimarySoft,
         borderRadius: BorderRadius.circular(16),
@@ -436,12 +487,14 @@ class _CategoryBadge extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: fg),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: fg,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: fg,
+              ),
             ),
           ),
         ],
@@ -524,35 +577,46 @@ class _GenericSuggestionBanner extends StatelessWidget {
             width: highContrast ? 2.5 : 1.5,
           ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.savings_rounded,
-              size: 24,
-              color: highContrast ? scheme.onSurface : AppTheme.savingsGreen,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Аналог с тем же составом: ${match.generic.displayName}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: highContrast ? scheme.onSurface : AppTheme.savingsGreen,
-                    ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+            final stackGeneric = constraints.maxWidth < 310 || textScale > 1.3;
+            final infoRow = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.savings_rounded,
+                  size: 24,
+                  color: highContrast ? scheme.onSurface : AppTheme.savingsGreen,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Аналог с тем же составом: ${match.generic.displayName}',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: highContrast
+                              ? scheme.onSurface
+                              : AppTheme.savingsGreen,
+                        ),
+                      ),
+                      Text(
+                        'от ${formatTenge(match.genericMinPrice)} · дешевле на ${formatTenge(match.unitSaving)}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    'от ${formatTenge(match.genericMinPrice)} · дешевле на ${formatTenge(match.unitSaving)}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
+                ),
+              ],
+            );
+            final actionBtn = FilledButton.tonal(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(48, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -562,8 +626,25 @@ class _GenericSuggestionBanner extends StatelessWidget {
                 'Взять аналог',
                 style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
               ),
-            ),
-          ],
+            );
+            if (stackGeneric) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  infoRow,
+                  const SizedBox(height: 8),
+                  actionBtn,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: infoRow),
+                const SizedBox(width: 8),
+                actionBtn,
+              ],
+            );
+          },
         ),
       ),
     );
