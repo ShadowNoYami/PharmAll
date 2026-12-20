@@ -2,7 +2,7 @@
 
 # PharmAll
 
-**Инклюзивный маркетплейс-агрегатор аптек Казахстана · Inclusive Pharmacy Aggregator for Kazakhstan**
+**Cross-platform Flutter pharmacy app with OCR/DataMatrix scanner, voice input, and adaptive search UI.**
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-%5E3.9.2-0175C2?logo=dart&logoColor=white)](https://dart.dev)
@@ -11,304 +11,11 @@
 [![Accessibility](https://img.shields.io/badge/Accessibility-WCAG%202.1%20AAA-0F7B43)](https://www.w3.org/WAI/WCAG21/quickref/)
 [![Version](https://img.shields.io/badge/Version-1.0.0%2B1-10201D)](pubspec.yaml)
 
-**MVP для стартап-конкурса Balashak** · Демо-рынок: г. Алматы (`₸`)
+**MVP for the Bolashak startup competition** · Demo market: Almaty, Kazakhstan (`₸`)
 
-**[Русский](#ru)** · **[English](#en)**
+**[English](#en)** · **[Русский](#ru)**
 
 </div>
-
----
-
-<a id="ru"></a>
-
-# Русский
-
-## Содержание
-
-- [О проекте](#ru-about)
-- [Ключевые возможности](#ru-features)
-- [Умная адаптивная панель поиска](#ru-adaptive-search)
-- [Доступность и универсальный дизайн](#ru-accessibility)
-- [Экраны и маршруты](#ru-routes)
-- [Технологический стек](#ru-tech-stack)
-- [Архитектура проекта](#ru-architecture)
-- [Бизнес-логика и константы MVP](#ru-economics)
-- [Реальная функциональность и симуляция (MVP)](#ru-mvp-scope)
-- [Быстрый старт и установка APK](#ru-getting-started)
-- [Тестирование](#ru-testing)
-- [Права доступа и платформы](#ru-platforms)
-- [Ограничения и план развития](#ru-roadmap)
-
-<a id="ru-about"></a>
-
-## О проекте
-
-**PharmAll** — универсальный инклюзивный маркетплейс-агрегатор аптек Казахстана. Приложение помогает обычным покупателям, пожилым людям и людям с нарушениями зрения, слуха или моторики быстро находить лекарства, сравнивать цены и наличие в аптеках рядом, безопасно подбирать сертифицированные аналоги (дженерики) по МНН, проверять совместимость препаратов и передавать корзину на оплату близким.
-
-**Главный принцип дизайна:** никаких отдельных «упрощённых» приложений исключительно для пенсионеров. PharmAll сохраняет современный интерфейс Material 3 для всех пользователей и позволяет в один клик включать нужные функции доступности.
-
-<a id="ru-features"></a>
-
-## Ключевые возможности
-
-- **Умный поиск с защитой от опечаток** (`DrugSearchEngine` + `TextNormalizer`):
-  - Поиск по торговому названию, действующему веществу (МНН), категории, симптомам («от давления», «от изжоги», «от боли») и синонимам.
-  - Исправление ошибочной раскладки клавиатуры (`rjyrjh` → `конкор`), транслитерации (`konkor` → `конкор`), нормализация казахских букв (`ә`, `ғ`, `қ`, `ң`, `ө`, `ұ`, `ү`, `һ`, `і`) и нечёткое сопоставление по расстоянию Левенштейна.
-  - Фильтрация по 6 категориям и признаку «Без рецепта».
-- **Голосовой ввод и NLU-помощник** (`speech_to_text` + `VoiceIntentParser`):
-  - Запись с реального микрофона (`ru_RU`), потоковое отображение текста и индикатор громкости; перед запуском записи автоматически останавливается TTS, чтобы микрофон не ловил голос приложения.
-  - Распознавание намерений: поиск по каталогу, добавление нескольких препаратов в корзину с числительными (например, *«Добавь в корзину две упаковки Конкор и Кардиомагнил»*) и голосовые команды управления режимами и навигацией.
-- **Озвучивание экранов и карточек лекарств (TTS)** (`flutter_tts` + `TtsTextHumanizer`):
-  - Подробное чтение любого экрана и инструкции к препарату с автоматическим подбором наиболее естественного русского голоса (`Neural` / `Natural` / `WaveNet`).
-  - 6 скоростей чтения (`0.8×`, `1.0×`, `1.25×`, `1.5×`, `1.75×`, `2.0×`), плавная настройка тембра, переключатель авточтения при смене вкладок и мини-плеер `VoiceoverPlayerBar`.
-  - Гуманизация текста: расшифровка сокращений (`мг` → «миллиграмм», `мкг` → «микрограмм», `№` → «номер», `₸` → «тенге», `ул.`, `пр.`, `г. Алматы`, `МНН`, `ГОБМП`, `ОСМС`) и удаление декоративных символов.
-  - Дублирование объявлений в системный экранный диктор (`SemanticsService.announce` для TalkBack / VoiceOver).
-- **Разбор рецептов, упаковок и маркировки** (`OcrPrescriptionScanner`):
-  - 4 режима: бумажный рецепт врача, упаковка таблеток, DataMatrix-код маркировки РК и произвольный текст назначения.
-  - Исправление типичных ошибок OCR (`0` → `о`), словарь медицинской латыни (`Concor`, `Lozap`, `Nimesil`, `Tab.`, `D.S.` и др.), извлечение количества упаковок и схемы приёма, автоматический подбор более дешёвого аналога РК.
-  - Загрузка фото с камеры или из галереи через `image_picker` (подробнее о текущих ограничениях фото-OCR см. раздел [Реальная функциональность и симуляция](#ru-mvp-scope)).
-- **Понятная карточка лекарства** (`DrugDetailScreen`):
-  - Объяснение простыми словами на первом экране: для чего применяется, как работает, когда и как принимать (связь с едой, шкала «Утро / День / Вечер»), важные предупреждения, сертифицированный аналог и цены в аптеках города с поэкранной и посекционной озвучкой.
-- **«Умная корзина» и оптимизация заказа** (`SmartCartOptimizer` + `GenericMatcher`):
-  - Комбинаторный подбор (`C(n,1) + C(n,2)`) по аптекам города (максимум 2 соседние аптеки в радиусе `3,0 км`).
-  - 3 готовых сценария расчёта: **«Самая низкая цена»** (с возможным разбиением), **«Всё в одной аптеке»** и **«Быстрее всего»** (только аптеки со свежими остатками по SLA ≤ 10 мин).
-  - Замена оригинала на сертифицированный дженерик в 1 нажатие с точным пересчётом экономии.
-  - Проверка электронных рецептов по ИИН РК (`IinValidator` с официальной проверкой контрольного разряда и расшифровкой даты рождения, возраста и пола) или оформление брони в аптеке на 48 часов.
-- **Кабинет опекуна («Семейный аккаунт»)** (`CaregiverDashboardScreen`):
-  - Передача собранной корзины близкому через deep link `pharmall://pharmall.kz/caregiver?req=...&sc=...&items=...` (готовый текст для WhatsApp / SMS).
-  - Автоматическая проверка лекарственной совместимости по МНН (`CaregiverSafetyAnalyzer`, уровни риска: высокий / средний / низкий) и предложения замены на дженерики.
-  - Подписка **«Забота Плюс»** (`1 500 ₸/мес`): бесплатная доставка, отмена сервисного сбора, автоповтор заказа и дневной трекер приёма таблеток.
-- **Инклюзивное оформление заказа** (`CheckoutScreen`):
-  - Специальные инструкции для курьера («передача строго в руки»): для слабослышащих (не звонить, писать в чат / постучать), маломобильных (ожидание до 10 мин, обязательный подъём на этаж) и незрячих (озвучить названия препаратов и сроки годности).
-  - 3 способа оплаты: удалённая ссылка опекуну, Kaspi Pay / карта онлайн (симуляция), оплата при получении после проверки упаковок.
-- **Профиль пациента (Damumed / ИИН)** (`DamumedAuthSheet`):
-  - Демо-вход по Damumed ID или валидному 12-значному ИИН, просмотр статуса ОСМС/ГОБМП и привязанных электронных рецептов.
-
-<a id="ru-adaptive-search"></a>
-
-## Умная адаптивная панель поиска
-
-На главном экране каталога (`SearchScreen`) реализована трёхслойная динамическая верхняя панель:
-
-1. **Верхний сворачиваемый слой:** `AccessibilityAppBar` (заголовок и быстрые переключатели).
-2. **Закреплённое поле поиска:** **единый** экземпляр `TextField` внутри `SafeArea(bottom: false)` — при сворачивании сохраняет текст, курсор, фокус, открытую клавиатуру и кнопку голосового ввода.
-3. **Нижний сворачиваемый слой:** кнопки «Голосовой поиск», «Сканер рецепта» и горизонтальная полоса категорий (`FilterChip`).
-
-Особенности поведения:
-- Плавная анимация `220 мс` (`Curves.easeOutCubic`) локализована в `AnimatedBuilder` без вызова `setState` на каждый пиксель прокрутки.
-- Поддержка системной настройки уменьшения анимации (`MediaQuery.disableAnimationsOf(context)`).
-- Направленный гистерезис против дребезга от мелких движений пальца: сворачивание после `26 px` прокрутки вниз (`42 px` при включённом фильтре тремора), раскрытие после `20 px` вверх (`34 px` при фильтре тремора) или при возврате к началу списка. Горизонтальный скролл категорий игнорируется.
-- В свёрнутом состоянии скрытые элементы исключаются из дерева TalkBack (`ExcludeSemantics`) и фокуса (`ExcludeFocus`).
-- Автосворачивание при открытой клавиатуре на очень низких экранах (`height < 520 dp`).
-
-<a id="ru-accessibility"></a>
-
-## Доступность и универсальный дизайн
-
-Ориентир реализации — **WCAG 2.1 Level AAA** (максимальный контраст, крупные зоны нажатия и гибкое масштабирование):
-
-| Параметр | Стандартный режим | Режим «3 Кнопки» | Для слабовидящих (AAA) |
-| --- | --- | --- | --- |
-| Минимальная область нажатия | `52 dp` | `64 dp` | `64 dp` |
-| Эффективный масштаб шрифта | `1.0×` – `2.0×` | не ниже `1.18×` (до `2.0×`) | не ниже `1.28×` (до `2.0×`) |
-| Цветовые схемы | Светлая Material 3 (`#006B5B`) | Светлая Material 3 | **Жёлтый на чёрном**, **Чёрный на жёлтом**, **Чёрный на белом (21:1)** |
-| Главный экран | Каталог с умной шапкой | 3 крупные карточки: «Найти лекарство», «Повторить прошлый заказ», «Помощь фармацевта или близких» | Каталог с толстыми рамками `3 dp` и контрастностью ≥ 19:1 |
-
-Дополнительно реализованы:
-- **Фильтр тремора рук:** увеличенные отступы между карточками и кнопками (`18 dp` / `12 dp`) и зоны нажатия от `64 dp`.
-- **Системное + пользовательское масштабирование** (`systemScale * settings.effectiveTextScale`, ограничение `0.85–2.0`) без отключения системного шрифта.
-- **Адаптация вёрстки** под экраны от `320×568` до `430×932 dp` и открытую клавиатуру (`LayoutBuilder`, `MediaQuery`, перенос кнопок в колонку при узкой ширине или шрифте `> 135%`).
-- **Семантические подписи** (`Semantics`, `tooltip`, `excludeSemantics`) для корректной работы TalkBack и VoiceOver.
-- **Сохранение настроек доступности** между запусками через `SharedPreferences`.
-
-<a id="ru-routes"></a>
-
-## Экраны и маршруты
-
-Навигация построена на `go_router` (`StatefulShellRoute.indexedStack`) с нижней панелью вкладок, скрывающейся при открытой клавиатуре:
-
-| Маршрут | Экран / Вкладка | Назначение |
-| --- | --- | --- |
-| `/` | `SearchScreen` / `ThreeButtonsHomeScreen` («Лекарства» / «3 Кнопки») | Поиск, умная шапка, голос, сканер рецептов, категории или режим из 3 кнопок |
-| `/drug/:id` | `DrugDetailScreen` | Понятное описание лекарства, схема приёма, предупреждения, аналог и цены в аптеках |
-| `/cart` | `SmartCartScreen` («Корзина») | 3 сценария оптимизации, замена на дженерики, проверка е-рецепта по ИИН |
-| `/caregiver` | `CaregiverDashboardScreen` («Близкие») | Кабинет опекуна, обработка deep link `?req=...&sc=...&items=...`, проверка взаимодействий, «Забота Плюс» |
-| `/accessibility` | `AccessibilitySettingsScreen` («Удобство») | Профиль Damumed / ИИН, режимы интерфейса, контрастные схемы, размер текста, настройки TTS |
-| `/checkout` | `CheckoutScreen` | Инклюзивные инструкции курьеру, 3 способа оплаты, код брони и подтверждение заказа |
-
-<a id="ru-tech-stack"></a>
-
-## Технологический стек
-
-| Категория | Пакет / Инструмент | Версия (`pubspec.yaml`) | Назначение |
-| --- | --- | --- | --- |
-| Фреймворк | Flutter / Dart | Dart `^3.9.2` | Кроссплатформенный UI (Material 3) |
-| Состояние | `flutter_riverpod` | `^3.3.2` | Провайдеры рынка, корзины, TTS, доступности и профиля |
-| Навигация | `go_router` | `^17.2.3` | Декларативная маршрутизация, вкладки и deep links |
-| Хранилище | `shared_preferences` | `^2.5.5` | Сохранение настроек доступности |
-| Синтез речи | `flutter_tts` | `^4.2.5` | Озвучивание страниц и карточек на русском языке |
-| Распознавание речи | `speech_to_text` | `^7.4.0` | Голосовой поиск и команды через микрофон |
-| Камера / галерея | `image_picker` | `^1.2.2` | Выбор фото рецепта или упаковки препарата |
-| Иконки | `cupertino_icons` | `^1.0.8` | Набор иконок iOS |
-| Линтер | `flutter_lints` | `^5.0.0` | Правила статического анализа |
-
-<a id="ru-architecture"></a>
-
-## Архитектура проекта
-
-Проект организован по принципу **feature-first** с чётким разделением `core`, `domain` и `presentation`:
-
-```text
-pharmall/
-├── pubspec.yaml                                # Зависимости и версия 1.0.0+1
-├── test/
-│   └── widget_test.dart                        # 9 unit- и widget-тестов
-└── lib/
-    ├── main.dart                               # Точка входа, ProviderScope, PharmallApp
-    ├── core/
-    │   ├── constants/app_constants.dart        # Бизнес-константы, SLA, deep link схема
-    │   ├── data/
-    │   │   ├── market_repository.dart          # Парсинг JSON и симуляция SLA-синхронизации остатков
-    │   │   ├── mock_api_client.dart            # Имитация сетевой задержки (latencyFactor)
-    │   │   └── mock_data.dart                  # Демо-данные: 26 препаратов, 9 аптек, 8 взаимодействий
-    │   ├── domain/models/                      # Drug, Pharmacy, PharmacyOffer, MarketSnapshot, UserProfile
-    │   ├── providers/app_providers.dart        # Riverpod-провайдеры состояния приложения
-    │   ├── router/app_router.dart              # GoRouter, нижняя навигация, VoiceoverPlayerBar
-    │   ├── services/tts_service.dart           # TtsNotifier, TtsTextHumanizer, PageVoiceoverBuilder
-    │   ├── theme/app_theme.dart                # Темы Material 3 и 3 контрастные схемы AAA
-    │   ├── utils/                              # formatters, geo, iin_validator, text_normalizer
-    │   └── widgets/                            # AccessibilityAppBar, AccessibleDrugCard
-    └── features/
-        ├── auth/presentation/                  # damumed_auth_sheet.dart
-        ├── caregiver/                          # domain/caregiver_request.dart + dashboard screen
-        ├── checkout/                           # domain/checkout_models.dart + checkout screen
-        ├── profile_accessibility/              # domain/accessibility_settings.dart + settings screen
-        ├── search/                             # search_models, search_screen, drug_detail_screen,
-        │                                       # three_buttons_home_screen, voice_and_ocr_sheets
-        └── smart_cart/                         # cart_item, delivery_tariff, e_prescription_service,
-                                                # generic_matcher, order_pricing, smart_cart_optimizer,
-                                                # smart_cart_scenario, smart_cart_screen
-```
-
-```mermaid
-flowchart LR
-    Search["Поиск / Голос / OCR"] --> Detail["Карточка лекарства"]
-    Search --> Cart["Умная корзина"]
-    Detail --> Cart
-    Cart --> Optimizer["SmartCartOptimizer\n(3 сценария, до 2 аптек ≤ 3 км)"]
-    Optimizer --> Checkout["Оформление заказа\n(инструкции курьеру)"]
-    Optimizer --> Caregiver["Кабинет опекуна\n(deep link + совместимость МНН)"]
-    Caregiver --> Checkout
-```
-
-<a id="ru-economics"></a>
-
-## Бизнес-логика и константы MVP
-
-Все параметры заданы в [`app_constants.dart`](lib/core/constants/app_constants.dart), [`delivery_tariff.dart`](lib/features/smart_cart/domain/delivery_tariff.dart) и [`order_pricing.dart`](lib/features/smart_cart/domain/order_pricing.dart):
-
-| Параметр | Значение | Описание |
-| --- | --- | --- |
-| Сервисный сбор | `150 ₸` | `0 ₸` при пустой корзине или подписке «Забота Плюс» |
-| Подписка «Забота Плюс» | `1 500 ₸/мес` | Бесплатная доставка, `0 ₸` сервисный сбор, автоповтор и график приёма |
-| B2B-комиссия с аптеки | `7%` | В чек покупателя не входит (`partnerTakeRate`) |
-| Тариф курьера | `390 ₸ + 90 ₸/км` | Округление вверх до `10 ₸`; минимум `25 мин` на доставку |
-| Свежесть остатков (SLA) | `≤ 10 мин` | Условие включения аптеки в сценарий «Быстрее всего» |
-| Разбиение заказа | до `2` аптек | Только соседние аптеки на расстоянии ≤ `3,0 км` |
-| Бронь рецептурного препарата | `48 часов` | Фиксация цены при выкупе в аптеке |
-| Deep link схема | `pharmall://pharmall.kz/caregiver` | Параметры: `req`, `sc`, `items` (`id:qty:rxCode`) |
-
-<a id="ru-mvp-scope"></a>
-
-## Реальная функциональность и симуляция (MVP)
-
-Для прозрачности оценки проекта ниже разделено, что работает локально на устройстве, а что имитирует серверную часть:
-
-| Модуль | Реальная реализация | Симуляция / демо-данные MVP |
-| --- | --- | --- |
-| Голосовой ввод | Микрофон (`speech_to_text`, `ru_RU`), `VoiceIntentParser` (NLU) | — |
-| Озвучивание (TTS) | Системный движок (`flutter_tts`), выбор голоса, `TtsTextHumanizer`, TalkBack `SemanticsService` | Резервный таймер прогресса слов при недоступности движка |
-| Сканер рецептов (OCR) | Съёмка / выбор фото (`image_picker`), полный текстовый парсер `OcrPrescriptionScanner` (латынь, опечатки, дженерики) | Извлечение текста прямо с изображения (ML OCR) пока не подключено: при фото без названия в имени файла текст вводится/редактируется в поле ниже |
-| Каталог и аптеки | Клиентская оптимизация, поиск и расчёт экономии | Локальный JSON (`mock_data.dart`): **26 препаратов** (13 пар оригинал/дженерик в 6 категориях), **9 аптек Алматы** (8 API-имитация, 1 файловый обмен), **8 правил взаимодействий**, **2 прошлых заказа** |
-| Синхронизация остатков | Обновление состояния в реальном времени | Ускоренный симулятор опроса (`20 с` = 1 мин модельного времени) |
-| Damumed / eGov и ИИН | Полная валидация контрольного разряда ИИН РК и расшифровка даты рождения/пола | Демо-профили (`2` аккаунта), локальные е-рецепты (`4` записи) с демо-фолбэком для любого валидного ИИН |
-| Оплата и маркировка | Расчёт чека и сценариев, создание номера заказа и кода брони | Kaspi Pay / карта онлайн и проверка DataMatrix в реестре РК имитируются |
-
-<a id="ru-getting-started"></a>
-
-## Быстрый старт и установка APK
-
-### Вариант 1: Установка готового APK на Android
-
-При локальной сборке (или скачивании из GitHub Releases, если релиз опубликован) готовый файл `PharmAll.apk` (~49,2 МБ, версия `1.0.0+1`) устанавливается напрямую:
-
-1. Скачайте или скопируйте `PharmAll.apk` на Android-смартфон.
-2. Разрешите установку из неизвестных источников для вашего браузера или файлового менеджера.
-3. Установите и запустите **PharmAll**.
-4. При первом использовании голосового ввода или камеры предоставьте соответствующие системные разрешения.
-
-> [!NOTE]
-> `PharmAll.apk` не хранится в git-истории (поэтому при клонировании репозитория файл нужно собрать локально командой `flutter build apk --release` либо загрузить из Releases). Релизный APK в MVP подписан debug-ключом (`signingConfigs.getByName("debug")` в [`android/app/build.gradle.kts`](android/app/build.gradle.kts)). Для публикации в Google Play потребуется собственный release keystore и уникальный `applicationId`.
-
-### Вариант 2: Сборка из исходного кода
-
-Требования: установленный Flutter SDK (с поддержкой Dart `^3.9.2`), Android SDK (для Android) или Xcode (для iOS).
-
-```bash
-git clone https://github.com/ShadowNoYami/PharmAll.git
-cd PharmAll
-flutter pub get
-flutter run
-```
-
-Проверка кода и сборка релизного APK:
-
-```bash
-flutter analyze
-flutter test
-flutter build apk --release
-```
-
-Готовый файл появится по пути `build/app/outputs/flutter-apk/app-release.apk`.
-
-<a id="ru-testing"></a>
-
-## Тестирование
-
-В [`test/widget_test.dart`](test/widget_test.dart) находятся **9 автоматизированных тестов** (4 unit-теста и 5 widget-тестов):
-
-- Расчёт 3 сценариев в `SmartCartOptimizer`, подбор аналогов в `GenericMatcher` и валидация/расшифровка ИИН РК (`IinValidator`).
-- Разбор русского текста, медицинской латыни и OCR-опечаток (`0` → `о`) в `OcrPrescriptionScanner`.
-- Обработка разговорных команд и количеств в `VoiceIntentParser`, работа `TtsTextHumanizer` и 6 скоростей TTS.
-- Точный пересчёт экономии по дженерикам и нулевой сервисный сбор для пустой корзины (`CartNotifier`, `OrderPricing`).
-- Интеграционный сценарий: вход по ИИН, запуск/остановка озвучки, смена скорости TTS, карточка препарата и режим «3 Кнопки».
-- Проверка компактного экрана `360×780` (режим «3 Кнопки» и вкладка «Близкие»).
-- Адаптивный аудит всех экранов и режимов на размерах `320×568`, `360×640`, `393×852`, `430×932 dp` при масштабе текста `100%` и `200%`, с открытой клавиатурой и в режиме High Contrast.
-- Сброс завершённого заказа и наличие кнопки «Назад» в `CheckoutScreen`.
-- Поведение умной адаптивной панели поиска при прокрутке вниз/вверх, игнорировании микроколебаний (гистерезис) и вводе текста в свёрнутом состоянии.
-
-> Проверка реального микрофона, камеры, качества голосов TTS и навигации с TalkBack / VoiceOver требует тестирования на физическом Android- или iOS-устройстве.
-
-<a id="ru-platforms"></a>
-
-## Права доступа и платформы
-
-- **Android** (`android/app/src/main/AndroidManifest.xml`): `RECORD_AUDIO`, `INTERNET`, `CAMERA`; `<queries>` для `PROCESS_TEXT`, `RecognitionService` и `TTS_SERVICE`. `applicationId`: `com.example.pharmall`.
-- **iOS** (`ios/Runner/Info.plist`): описания использования микрофона, распознавания речи, камеры и фотогалереи.
-- **Прочие платформы:** в репозитории присутствуют стандартные Flutter-директории `web/`, `windows/`, `linux/`, `macos/` (основная целевая платформа MVP — Android).
-
-<a id="ru-roadmap"></a>
-
-## Ограничения и план развития
-
-- **Лицензия:** файл лицензии пока не добавлен (`publish_to: 'none'`).
-- **Подпись Android:** используется debug keystore и временный `applicationId` (`com.example.pharmall`).
-- **План перехода от MVP к продакшену:**
-  - Подключение реального backend API агрегатора, каталога Государственного реестра ЛС РК и синхронизации остатков с аптечными ERP/POS-системами.
-  - Интеграция on-device/cloud OCR (например, Google ML Kit / Vision API) для автоматического извлечения текста с фото рецепта и сканирования DataMatrix.
-  - Настоящая интеграция с Damumed / eGov Mobile, платёжным шлюзом Kaspi Pay и системой цифровой маркировки ЛС РК.
-  - Добавление казахской и английской локализации интерфейса (`l10n`).
-  - Настройка release-подписи, CI/CD и расширенное тестирование на реальных устройствах с участием пожилых пользователей и пользователей TalkBack.
 
 ---
 
@@ -319,6 +26,7 @@ flutter build apk --release
 ## Table of Contents
 
 - [About](#en-about)
+- [Screenshots](#en-screenshots)
 - [Key Features](#en-features)
 - [Smart Adaptive Search Header](#en-adaptive-search)
 - [Accessibility & Universal Design](#en-accessibility)
@@ -327,18 +35,27 @@ flutter build apk --release
 - [Project Architecture](#en-architecture)
 - [Business Logic & MVP Constants](#en-economics)
 - [Real Capabilities vs. MVP Simulation](#en-mvp-scope)
-- [Getting Started & APK Installation](#en-getting-started)
+- [Getting Started](#en-getting-started)
 - [Testing](#en-testing)
 - [Permissions & Platforms](#en-platforms)
 - [Limitations & Roadmap](#en-roadmap)
+- [Author](#en-author)
 
 <a id="en-about"></a>
 
 ## About
 
-**PharmAll** is an inclusive online pharmacy marketplace and price aggregator MVP for Kazakhstan (demo market: Almaty, currency: tenge `₸`), built for the **Balashak** startup competition. It helps everyday shoppers, older adults, and people with visual, hearing, or motor impairments search for medicines, compare prices and live-like stock across nearby pharmacies, switch to certified INN generics, check drug-drug interactions, and share a cart with a family caregiver for review and payment.
+**PharmAll** is an inclusive online pharmacy marketplace and price aggregator MVP for Kazakhstan (demo market: Almaty, currency: tenge `₸`), built for the **Bolashak** startup competition. It helps everyday shoppers, older adults, and people with visual, hearing, or motor impairments search for medicines, compare prices and live-like stock across nearby pharmacies, switch to certified INN generics, check drug-drug interactions, and share a cart with a family caregiver for review and payment.
 
 **Core design principle:** no separate, dumbed-down app exclusively for seniors. PharmAll offers a clean, modern Material 3 experience for everyone while putting powerful accessibility modes one tap away.
+
+<a id="en-screenshots"></a>
+
+## Screenshots
+
+| Search & Adaptive Header | Drug Detail Guide | Smart Cart & Generics | High Contrast (AAA) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/search.png" width="210" alt="PharmAll home catalog search screen with adaptive header, voice search, prescription scanner, and category filters" /> | <img src="docs/screenshots/drug_detail.png" width="210" alt="PharmAll plain-language drug detail page showing indications, voiceover button, and best price" /> | <img src="docs/screenshots/smart_cart.png" width="210" alt="PharmAll Smart Cart showing selected medicines, quantity steppers, and one-tap cheaper generic swap" /> | <img src="docs/screenshots/high_contrast.png" width="210" alt="PharmAll High Contrast WCAG 2.1 AAA yellow-on-black accessibility mode" /> |
 
 <a id="en-features"></a>
 
@@ -453,6 +170,7 @@ The app follows a **feature-first** structure separating `core`, `domain`, and `
 
 ```text
 pharmall/
+├── docs/screenshots/                           # App UI screenshots for README
 ├── pubspec.yaml                                # Dependencies & version 1.0.0+1
 ├── test/
 │   └── widget_test.dart                        # 9 unit and widget tests
@@ -527,21 +245,7 @@ Defined in [`app_constants.dart`](lib/core/constants/app_constants.dart), [`deli
 
 <a id="en-getting-started"></a>
 
-## Getting Started & APK Installation
-
-### Option 1: Install the Android APK
-
-After building locally (or downloading from GitHub Releases, if published), install `PharmAll.apk` (~49.2 MB, version `1.0.0+1`) directly:
-
-1. Download or copy `PharmAll.apk` onto your Android device.
-2. Allow installing apps from unknown sources when prompted.
-3. Install and open **PharmAll**.
-4. Grant microphone and camera permissions when using voice search or the prescription scanner.
-
-> [!NOTE]
-> `PharmAll.apk` is not committed to git history (clone users should build it with `flutter build apk --release` or grab it from Releases). The MVP release build is currently signed with the debug keystore (`signingConfigs.getByName("debug")` in [`android/app/build.gradle.kts`](android/app/build.gradle.kts)). Production distribution requires a custom release keystore and a unique `applicationId`.
-
-### Option 2: Build from Source
+## Getting Started
 
 Prerequisites: Flutter SDK (supporting Dart `^3.9.2`), Android SDK (for Android) or Xcode (for iOS).
 
@@ -552,7 +256,7 @@ flutter pub get
 flutter run
 ```
 
-Analyze, test, and build a release APK:
+Analyze, test, and build a release APK locally:
 
 ```bash
 flutter analyze
@@ -561,6 +265,9 @@ flutter build apk --release
 ```
 
 The generated APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+
+> [!NOTE]
+> No prebuilt APK is currently published in GitHub Releases. Note that the Android release configuration in [`android/app/build.gradle.kts`](android/app/build.gradle.kts) currently uses `signingConfigs.getByName("debug")` for MVP testing; production distribution requires a custom release keystore and a unique `applicationId`.
 
 <a id="en-testing"></a>
 
@@ -600,3 +307,308 @@ The generated APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
   - Integrate live Damumed / eGov Mobile APIs, Kaspi Pay, and Kazakhstan's national drug serialization registry.
   - Add Kazakh and English UI localization (`l10n`).
   - Configure production signing, CI/CD, and physical-device usability testing with older adults and TalkBack users.
+
+<a id="en-author"></a>
+
+## Author
+
+**Rassul Gafurov** — [@ShadowNoYami](https://github.com/ShadowNoYami)
+
+---
+
+<a id="ru"></a>
+
+# Русский
+
+## Содержание
+
+- [О проекте](#ru-about)
+- [Скриншоты](#ru-screenshots)
+- [Ключевые возможности](#ru-features)
+- [Умная адаптивная панель поиска](#ru-adaptive-search)
+- [Доступность и универсальный дизайн](#ru-accessibility)
+- [Экраны и маршруты](#ru-routes)
+- [Технологический стек](#ru-tech-stack)
+- [Архитектура проекта](#ru-architecture)
+- [Бизнес-логика и константы MVP](#ru-economics)
+- [Реальная функциональность и симуляция (MVP)](#ru-mvp-scope)
+- [Быстрый старт](#ru-getting-started)
+- [Тестирование](#ru-testing)
+- [Права доступа и платформы](#ru-platforms)
+- [Ограничения и план развития](#ru-roadmap)
+- [Автор](#ru-author)
+
+<a id="ru-about"></a>
+
+## О проекте
+
+**PharmAll** — универсальный инклюзивный маркетплейс-агрегатор аптек Казахстана, созданный для стартап-конкурса **Bolashak** (демо-рынок: г. Алматы, валюта: `₸`). Приложение помогает обычным покупателям, пожилым людям и людям с нарушениями зрения, слуха или моторики быстро находить лекарства, сравнивать цены и наличие в аптеках рядом, безопасно подбирать сертифицированные аналоги (дженерики) по МНН, проверять совместимость препаратов и передавать корзину на оплату близким.
+
+**Главный принцип дизайна:** никаких отдельных «упрощённых» приложений исключительно для пенсионеров. PharmAll сохраняет современный интерфейс Material 3 для всех пользователей и позволяет в один клик включать нужные функции доступности.
+
+<a id="ru-screenshots"></a>
+
+## Скриншоты
+
+| Поиск и умная шапка | Карточка препарата | Умная корзина | Контрастный режим AAA |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/search.png" width="210" alt="Главный экран поиска PharmAll с адаптивной шапкой, голосовым поиском, сканером рецептов и категориями" /> | <img src="docs/screenshots/drug_detail.png" width="210" alt="Карточка препарата PharmAll с понятным описанием, озвучкой и лучшей ценой" /> | <img src="docs/screenshots/smart_cart.png" width="210" alt="Умная корзина PharmAll с выбранными лекарствами и заменой на дешёвый аналог в 1 нажатие" /> | <img src="docs/screenshots/high_contrast.png" width="210" alt="Контрастный режим PharmAll WCAG 2.1 AAA жёлтый на чёрном" /> |
+
+<a id="ru-features"></a>
+
+## Ключевые возможности
+
+- **Умный поиск с защитой от опечаток** (`DrugSearchEngine` + `TextNormalizer`):
+  - Поиск по торговому названию, действующему веществу (МНН), категории, симптомам («от давления», «от изжоги», «от боли») и синонимам.
+  - Исправление ошибочной раскладки клавиатуры (`rjyrjh` → `конкор`), транслитерации (`konkor` → `конкор`), нормализация казахских букв (`ә`, `ғ`, `қ`, `ң`, `ө`, `ұ`, `ү`, `һ`, `і`) и нечёткое сопоставление по расстоянию Левенштейна.
+  - Фильтрация по 6 категориям и признаку «Без рецепта».
+- **Голосовой ввод и NLU-помощник** (`speech_to_text` + `VoiceIntentParser`):
+  - Запись с реального микрофона (`ru_RU`), потоковое отображение текста и индикатор громкости; перед запуском записи автоматически останавливается TTS, чтобы микрофон не ловил голос приложения.
+  - Распознавание намерений: поиск по каталогу, добавление нескольких препаратов в корзину с числительными (например, *«Добавь в корзину две упаковки Конкор и Кардиомагнил»*) и голосовые команды управления режимами и навигацией.
+- **Озвучивание экранов и карточек лекарств (TTS)** (`flutter_tts` + `TtsTextHumanizer`):
+  - Подробное чтение любого экрана и инструкции к препарату с автоматическим подбором наиболее естественного русского голоса (`Neural` / `Natural` / `WaveNet`).
+  - 6 скоростей чтения (`0.8×`, `1.0×`, `1.25×`, `1.5×`, `1.75×`, `2.0×`), плавная настройка тембра, переключатель авточтения при смене вкладок и мини-плеер `VoiceoverPlayerBar`.
+  - Гуманизация текста: расшифровка сокращений (`мг` → «миллиграмм», `мкг` → «микрограмм», `№` → «номер», `₸` → «тенге», `ул.`, `пр.`, `г. Алматы`, `МНН`, `ГОБМП`, `ОСМС`) и удаление декоративных символов.
+  - Дублирование объявлений в системный экранный диктор (`SemanticsService.announce` для TalkBack / VoiceOver).
+- **Разбор рецептов, упаковок и маркировки** (`OcrPrescriptionScanner`):
+  - 4 режима: бумажный рецепт врача, упаковка таблеток, DataMatrix-код маркировки РК и произвольный текст назначения.
+  - Исправление типичных ошибок OCR (`0` → `о`), словарь медицинской латыни (`Concor`, `Lozap`, `Nimesil`, `Tab.`, `D.S.` и др.), извлечение количества упаковок и схемы приёма, автоматический подбор более дешёвого аналога РК.
+  - Загрузка фото с камеры или из галереи через `image_picker` (подробнее о текущих ограничениях фото-OCR см. раздел [Реальная функциональность и симуляция](#ru-mvp-scope)).
+- **Понятная карточка лекарства** (`DrugDetailScreen`):
+  - Объяснение простыми словами на первом экране: для чего применяется, как работает, когда и как принимать (связь с едой, шкала «Утро / День / Вечер»), важные предупреждения, сертифицированный аналог и цены в аптеках города с поэкранной и посекционной озвучкой.
+- **«Умная корзина» и оптимизация заказа** (`SmartCartOptimizer` + `GenericMatcher`):
+  - Комбинаторный подбор (`C(n,1) + C(n,2)`) по аптекам города (максимум 2 соседние аптеки в радиусе `3,0 км`).
+  - 3 готовых сценария расчёта: **«Самая низкая цена»** (с возможным разбиением), **«Всё в одной аптеке»** и **«Быстрее всего»** (только аптеки со свежими остатками по SLA ≤ 10 мин).
+  - Замена оригинала на сертифицированный дженерик в 1 нажатие с точным пересчётом экономии.
+  - Проверка электронных рецептов по ИИН РК (`IinValidator` с официальной проверкой контрольного разряда и расшифровкой даты рождения, возраста и пола) или оформление брони в аптеке на 48 часов.
+- **Кабинет опекуна («Семейный аккаунт»)** (`CaregiverDashboardScreen`):
+  - Передача собранной корзины близкому через deep link `pharmall://pharmall.kz/caregiver?req=...&sc=...&items=...` (готовый текст для WhatsApp / SMS).
+  - Автоматическая проверка лекарственной совместимости по МНН (`CaregiverSafetyAnalyzer`, уровни риска: высокий / средний / низкий) и предложения замены на дженерики.
+  - Подписка **«Забота Плюс»** (`1 500 ₸/мес`): бесплатная доставка, отмена сервисного сбора, автоповтор заказа и дневной трекер приёма таблеток.
+- **Инклюзивное оформление заказа** (`CheckoutScreen`):
+  - Специальные инструкции для курьера («передача строго в руки»): для слабослышащих (не звонить, писать в чат / постучать), маломобильных (ожидание до 10 мин, обязательный подъём на этаж) и незрячих (озвучить названия препаратов и сроки годности).
+  - 3 способа оплаты: удалённая ссылка опекуну, Kaspi Pay / карта онлайн (симуляция), оплата при получении после проверки упаковок.
+- **Профиль пациента (Damumed / ИИН)** (`DamumedAuthSheet`):
+  - Демо-вход по Damumed ID или валидному 12-значному ИИН, просмотр статуса ОСМС/ГОБМП и привязанных электронных рецептов.
+
+<a id="ru-adaptive-search"></a>
+
+## Умная адаптивная панель поиска
+
+На главном экране каталога (`SearchScreen`) реализована трёхслойная динамическая верхняя панель:
+
+1. **Верхний сворачиваемый слой:** `AccessibilityAppBar` (заголовок и быстрые переключатели).
+2. **Закреплённое поле поиска:** **единый** экземпляр `TextField` внутри `SafeArea(bottom: false)` — при сворачивании сохраняет текст, курсор, фокус, открытую клавиатуру и кнопку голосового ввода.
+3. **Нижний сворачиваемый слой:** кнопки «Голосовой поиск», «Сканер рецепта» и горизонтальная полоса категорий (`FilterChip`).
+
+Особенности поведения:
+- Плавная анимация `220 мс` (`Curves.easeOutCubic`) локализована в `AnimatedBuilder` без вызова `setState` на каждый пиксель прокрутки.
+- Поддержка системной настройки уменьшения анимации (`MediaQuery.disableAnimationsOf(context)`).
+- Направленный гистерезис против дребезга от мелких движений пальца: сворачивание после `26 px` прокрутки вниз (`42 px` при включённом фильтре тремора), раскрытие после `20 px` вверх (`34 px` при фильтре тремора) или при возврате к началу списка. Горизонтальный скролл категорий игнорируется.
+- В свёрнутом состоянии скрытые элементы исключаются из дерева TalkBack (`ExcludeSemantics`) и фокуса (`ExcludeFocus`).
+- Автосворачивание при открытой клавиатуре на очень низких экранах (`height < 520 dp`).
+
+<a id="ru-accessibility"></a>
+
+## Доступность и универсальный дизайн
+
+Ориентир реализации — **WCAG 2.1 Level AAA** (максимальный контраст, крупные зоны нажатия и гибкое масштабирование):
+
+| Параметр | Стандартный режим | Режим «3 Кнопки» | Для слабовидящих (AAA) |
+| --- | --- | --- | --- |
+| Минимальная область нажатия | `52 dp` | `64 dp` | `64 dp` |
+| Эффективный масштаб шрифта | `1.0×` – `2.0×` | не ниже `1.18×` (до `2.0×`) | не ниже `1.28×` (до `2.0×`) |
+| Цветовые схемы | Светлая Material 3 (`#006B5B`) | Светлая Material 3 | **Жёлтый на чёрном**, **Чёрный на жёлтом**, **Чёрный на белом (21:1)** |
+| Главный экран | Каталог с умной шапкой | 3 крупные карточки: «Найти лекарство», «Повторить прошлый заказ», «Помощь фармацевта или близких» | Каталог с толстыми рамками `3 dp` и контрастностью ≥ 19:1 |
+
+Дополнительно реализованы:
+- **Фильтр тремора рук:** увеличенные отступы между карточками и кнопками (`18 dp` / `12 dp`) и зоны нажатия от `64 dp`.
+- **Системное + пользовательское масштабирование** (`systemScale * settings.effectiveTextScale`, ограничение `0.85–2.0`) без отключения системного шрифта.
+- **Адаптация вёрстки** под экраны от `320×568` до `430×932 dp` и открытую клавиатуру (`LayoutBuilder`, `MediaQuery`, перенос кнопок в колонку при узкой ширине или шрифте `> 135%`).
+- **Семантические подписи** (`Semantics`, `tooltip`, `excludeSemantics`) для корректной работы TalkBack и VoiceOver.
+- **Сохранение настроек доступности** между запусками через `SharedPreferences`.
+
+<a id="ru-routes"></a>
+
+## Экраны и маршруты
+
+Навигация построена на `go_router` (`StatefulShellRoute.indexedStack`) с нижней панелью вкладок, скрывающейся при открытой клавиатуре:
+
+| Маршрут | Экран / Вкладка | Назначение |
+| --- | --- | --- |
+| `/` | `SearchScreen` / `ThreeButtonsHomeScreen` («Лекарства» / «3 Кнопки») | Поиск, умная шапка, голос, сканер рецептов, категории или режим из 3 кнопок |
+| `/drug/:id` | `DrugDetailScreen` | Понятное описание лекарства, схема приёма, предупреждения, аналог и цены в аптеках |
+| `/cart` | `SmartCartScreen` («Корзина») | 3 сценария оптимизации, замена на дженерики, проверка е-рецепта по ИИН |
+| `/caregiver` | `CaregiverDashboardScreen` («Близкие») | Кабинет опекуна, обработка deep link `?req=...&sc=...&items=...`, проверка взаимодействий, «Забота Плюс» |
+| `/accessibility` | `AccessibilitySettingsScreen` («Удобство») | Профиль Damumed / ИИН, режимы интерфейса, контрастные схемы, размер текста, настройки TTS |
+| `/checkout` | `CheckoutScreen` | Инклюзивные инструкции курьеру, 3 способа оплаты, код брони и подтверждение заказа |
+
+<a id="ru-tech-stack"></a>
+
+## Технологический стек
+
+| Категория | Пакет / Инструмент | Версия (`pubspec.yaml`) | Назначение |
+| --- | --- | --- | --- |
+| Фреймворк | Flutter / Dart | Dart `^3.9.2` | Кроссплатформенный UI (Material 3) |
+| Состояние | `flutter_riverpod` | `^3.3.2` | Провайдеры рынка, корзины, TTS, доступности и профиля |
+| Навигация | `go_router` | `^17.2.3` | Декларативная маршрутизация, вкладки и deep links |
+| Хранилище | `shared_preferences` | `^2.5.5` | Сохранение настроек доступности |
+| Синтез речи | `flutter_tts` | `^4.2.5` | Озвучивание страниц и карточек на русском языке |
+| Распознавание речи | `speech_to_text` | `^7.4.0` | Голосовой поиск и команды через микрофон |
+| Камера / галерея | `image_picker` | `^1.2.2` | Выбор фото рецепта или упаковки препарата |
+| Иконки | `cupertino_icons` | `^1.0.8` | Набор иконок iOS |
+| Линтер | `flutter_lints` | `^5.0.0` | Правила статического анализа |
+
+<a id="ru-architecture"></a>
+
+## Архитектура проекта
+
+Проект организован по принципу **feature-first** с чётким разделением `core`, `domain` и `presentation`:
+
+```text
+pharmall/
+├── docs/screenshots/                           # Скриншоты интерфейса для README
+├── pubspec.yaml                                # Зависимости и версия 1.0.0+1
+├── test/
+│   └── widget_test.dart                        # 9 unit- и widget-тестов
+└── lib/
+    ├── main.dart                               # Точка входа, ProviderScope, PharmallApp
+    ├── core/
+    │   ├── constants/app_constants.dart        # Бизнес-константы, SLA, deep link схема
+    │   ├── data/
+    │   │   ├── market_repository.dart          # Парсинг JSON и симуляция SLA-синхронизации остатков
+    │   │   ├── mock_api_client.dart            # Имитация сетевой задержки (latencyFactor)
+    │   │   └── mock_data.dart                  # Демо-данные: 26 препаратов, 9 аптек, 8 взаимодействий
+    │   ├── domain/models/                      # Drug, Pharmacy, PharmacyOffer, MarketSnapshot, UserProfile
+    │   ├── providers/app_providers.dart        # Riverpod-провайдеры состояния приложения
+    │   ├── router/app_router.dart              # GoRouter, нижняя навигация, VoiceoverPlayerBar
+    │   ├── services/tts_service.dart           # TtsNotifier, TtsTextHumanizer, PageVoiceoverBuilder
+    │   ├── theme/app_theme.dart                # Темы Material 3 и 3 контрастные схемы AAA
+    │   ├── utils/                              # formatters, geo, iin_validator, text_normalizer
+    │   └── widgets/                            # AccessibilityAppBar, AccessibleDrugCard
+    └── features/
+        ├── auth/presentation/                  # damumed_auth_sheet.dart
+        ├── caregiver/                          # domain/caregiver_request.dart + dashboard screen
+        ├── checkout/                           # domain/checkout_models.dart + checkout screen
+        ├── profile_accessibility/              # domain/accessibility_settings.dart + settings screen
+        ├── search/                             # search_models, search_screen, drug_detail_screen,
+        │                                       # three_buttons_home_screen, voice_and_ocr_sheets
+        └── smart_cart/                         # cart_item, delivery_tariff, e_prescription_service,
+                                                # generic_matcher, order_pricing, smart_cart_optimizer,
+                                                # smart_cart_scenario, smart_cart_screen
+```
+
+```mermaid
+flowchart LR
+    Search["Поиск / Голос / OCR"] --> Detail["Карточка лекарства"]
+    Search --> Cart["Умная корзина"]
+    Detail --> Cart
+    Cart --> Optimizer["SmartCartOptimizer\n(3 сценария, до 2 аптек ≤ 3 км)"]
+    Optimizer --> Checkout["Оформление заказа\n(инструкции курьеру)"]
+    Optimizer --> Caregiver["Кабинет опекуна\n(deep link + совместимость МНН)"]
+    Caregiver --> Checkout
+```
+
+<a id="ru-economics"></a>
+
+## Бизнес-логика и константы MVP
+
+Все параметры заданы в [`app_constants.dart`](lib/core/constants/app_constants.dart), [`delivery_tariff.dart`](lib/features/smart_cart/domain/delivery_tariff.dart) и [`order_pricing.dart`](lib/features/smart_cart/domain/order_pricing.dart):
+
+| Параметр | Значение | Описание |
+| --- | --- | --- |
+| Сервисный сбор | `150 ₸` | `0 ₸` при пустой корзине или подписке «Забота Плюс» |
+| Подписка «Забота Плюс» | `1 500 ₸/мес` | Бесплатная доставка, `0 ₸` сервисный сбор, автоповтор и график приёма |
+| B2B-комиссия с аптеки | `7%` | В чек покупателя не входит (`partnerTakeRate`) |
+| Тариф курьера | `390 ₸ + 90 ₸/км` | Округление вверх до `10 ₸`; минимум `25 мин` на доставку |
+| Свежесть остатков (SLA) | `≤ 10 мин` | Условие включения аптеки в сценарий «Быстрее всего» |
+| Разбиение заказа | до `2` аптек | Только соседние аптеки на расстоянии ≤ `3,0 км` |
+| Бронь рецептурного препарата | `48 часов` | Фиксация цены при выкупе в аптеке |
+| Deep link схема | `pharmall://pharmall.kz/caregiver` | Параметры: `req`, `sc`, `items` (`id:qty:rxCode`) |
+
+<a id="ru-mvp-scope"></a>
+
+## Реальная функциональность и симуляция (MVP)
+
+Для прозрачности оценки проекта ниже разделено, что работает локально на устройстве, а что имитирует серверную часть:
+
+| Модуль | Реальная реализация | Симуляция / демо-данные MVP |
+| --- | --- | --- |
+| Голосовой ввод | Микрофон (`speech_to_text`, `ru_RU`), `VoiceIntentParser` (NLU) | — |
+| Озвучивание (TTS) | Системный движок (`flutter_tts`), выбор голоса, `TtsTextHumanizer`, TalkBack `SemanticsService` | Резервный таймер прогресса слов при недоступности движка |
+| Сканер рецептов (OCR) | Съёмка / выбор фото (`image_picker`), полный текстовый парсер `OcrPrescriptionScanner` (латынь, опечатки, дженерики) | Извлечение текста прямо с изображения (ML OCR) пока не подключено: при фото без названия в имени файла текст вводится/редактируется в поле ниже |
+| Каталог и аптеки | Клиентская оптимизация, поиск и расчёт экономии | Локальный JSON (`mock_data.dart`): **26 препаратов** (13 пар оригинал/дженерик в 6 категориях), **9 аптек Алматы** (8 API-имитация, 1 файловый обмен), **8 правил взаимодействий**, **2 прошлых заказа** |
+| Синхронизация остатков | Обновление состояния в реальном времени | Ускоренный симулятор опроса (`20 с` = 1 мин модельного времени) |
+| Damumed / eGov и ИИН | Полная валидация контрольного разряда ИИН РК и расшифровка даты рождения/пола | Демо-профили (`2` аккаунта), локальные е-рецепты (`4` записи) с демо-фолбэком для любого валидного ИИН |
+| Оплата и маркировка | Расчёт чека и сценариев, создание номера заказа и кода брони | Kaspi Pay / карта онлайн и проверка DataMatrix в реестре РК имитируются |
+
+<a id="ru-getting-started"></a>
+
+## Быстрый старт
+
+Требования: установленный Flutter SDK (с поддержкой Dart `^3.9.2`), Android SDK (для Android) или Xcode (для iOS).
+
+```bash
+git clone https://github.com/ShadowNoYami/PharmAll.git
+cd PharmAll
+flutter pub get
+flutter run
+```
+
+Проверка кода, тесты и локальная сборка релизного APK:
+
+```bash
+flutter analyze
+flutter test
+flutter build apk --release
+```
+
+Готовый файл появится по пути `build/app/outputs/flutter-apk/app-release.apk`.
+
+> [!NOTE]
+> Готовый APK пока не опубликован в GitHub Releases. Обратите внимание, что релизная сборка Android в [`android/app/build.gradle.kts`](android/app/build.gradle.kts) сейчас подписана debug-ключом (`signingConfigs.getByName("debug")`) для тестирования MVP — для публикации в Google Play потребуется собственный release keystore и уникальный `applicationId`.
+
+<a id="ru-testing"></a>
+
+## Тестирование
+
+В [`test/widget_test.dart`](test/widget_test.dart) находятся **9 автоматизированных тестов** (4 unit-теста и 5 widget-тестов):
+
+- Расчёт 3 сценариев в `SmartCartOptimizer`, подбор аналогов в `GenericMatcher` и валидация/расшифровка ИИН РК (`IinValidator`).
+- Разбор русского текста, медицинской латыни и OCR-опечаток (`0` → `о`) в `OcrPrescriptionScanner`.
+- Обработка разговорных команд и количеств в `VoiceIntentParser`, работа `TtsTextHumanizer` и 6 скоростей TTS.
+- Точный пересчёт экономии по дженерикам и нулевой сервисный сбор для пустой корзины (`CartNotifier`, `OrderPricing`).
+- Интеграционный сценарий: вход по ИИН, запуск/остановка озвучки, смена скорости TTS, карточка препарата и режим «3 Кнопки».
+- Проверка компактного экрана `360×780` (режим «3 Кнопки» и вкладка «Близкие»).
+- Адаптивный аудит всех экранов и режимов на размерах `320×568`, `360×640`, `393×852`, `430×932 dp` при масштабе текста `100%` и `200%`, с открытой клавиатурой и в режиме High Contrast.
+- Сброс завершённого заказа и наличие кнопки «Назад» в `CheckoutScreen`.
+- Поведение умной адаптивной панели поиска при прокрутке вниз/вверх, игнорировании микроколебаний (гистерезис) и вводе текста в свёрнутом состоянии.
+
+> Проверка реального микрофона, камеры, качества голосов TTS и навигации с TalkBack / VoiceOver требует тестирования на физическом Android- или iOS-устройстве.
+
+<a id="ru-platforms"></a>
+
+## Права доступа и платформы
+
+- **Android** (`android/app/src/main/AndroidManifest.xml`): `RECORD_AUDIO`, `INTERNET`, `CAMERA`; `<queries>` для `PROCESS_TEXT`, `RecognitionService` и `TTS_SERVICE`. `applicationId`: `com.example.pharmall`.
+- **iOS** (`ios/Runner/Info.plist`): описания использования микрофона, распознавания речи, камеры и фотогалереи.
+- **Прочие платформы:** в репозитории присутствуют стандартные Flutter-директории `web/`, `windows/`, `linux/`, `macos/` (основная целевая платформа MVP — Android).
+
+<a id="ru-roadmap"></a>
+
+## Ограничения и план развития
+
+- **Лицензия:** файл лицензии пока не добавлен (`publish_to: 'none'`).
+- **Подпись Android:** используется debug keystore и временный `applicationId` (`com.example.pharmall`).
+- **План перехода от MVP к продакшену:**
+  - Подключение реального backend API агрегатора, каталога Государственного реестра ЛС РК и синхронизации остатков с аптечными ERP/POS-системами.
+  - Интеграция on-device/cloud OCR (например, Google ML Kit / Vision API) для автоматического извлечения текста с фото рецепта и сканирования DataMatrix.
+  - Настоящая интеграция с Damumed / eGov Mobile, платёжным шлюзом Kaspi Pay и системой цифровой маркировки ЛС РК.
+  - Добавление казахской и английской локализации интерфейса (`l10n`).
+  - Настройка release-подписи, CI/CD и расширенное тестирование на реальных устройствах с участием пожилых пользователей и пользователей TalkBack.
+
+<a id="ru-author"></a>
+
+## Автор
+
+**Rassul Gafurov** — [@ShadowNoYami](https://github.com/ShadowNoYami)
